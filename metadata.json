@@ -1,0 +1,6 @@
+{
+  "name": "Aether",
+  "description": "An iOS 26 Liquid Glass and Android 16 Material Expressive hybrid custom phone launcher with smooth gesture navigation and deep system customization.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
