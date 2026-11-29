@@ -57,10 +57,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -70,6 +76,7 @@ import com.example.model.AccentTheme
 import com.example.model.AestheticThemePack
 import com.example.model.AppEntry
 import com.example.model.CalendarWidgetStyle
+import com.example.model.ClockColorStyle
 import com.example.model.ClockStyle
 import com.example.model.CuratedArtwork
 import com.example.model.CustomPhotoWidget
@@ -117,6 +124,7 @@ fun CustomizationStudioSheet(
     onOpenAddWidget: (CustomPhotoWidget?) -> Unit,
     onCreateNewWidgetPage: () -> Unit,
     onRemoveCustomWidget: (String) -> Unit,
+    onRemoveHostedWidget: (Int) -> Unit = {},
     onSetAlwaysOnOverlay: (Boolean) -> Unit,
     onOpenNotificationAccess: () -> Unit,
     onSyncSystemWallpaper: () -> Unit,
@@ -321,21 +329,15 @@ fun CustomizationStudioSheet(
                         }
 
                         item {
-                            StudioSectionCard(config = config, title = "Dynamic Island & AssistiveTouch") {
-                                StudioToggleRow(
-                                    title = "Always-On Dynamic Island",
-                                    subtitle = "Keep iOS/Orion Live Island pill pinned at top for calls, music & focus",
-                                    checked = config.showDynamicIsland,
-                                    onCheckedChange = { c -> onUpdateConfig { it.copy(showDynamicIsland = c) } }
-                                )
+                            StudioSectionCard(config = config, title = "AssistiveTouch & Live Media") {
                                 StudioToggleRow(
                                     title = "iOS AssistiveTouch Orb",
-                                    subtitle = "Floating orb to open Control Center, Lock Screen & Widget pages",
+                                    subtitle = "Floating orb to open Control Center, Smart Search, Lock Screen & Widget pages",
                                     checked = config.assistiveTouchEnabled,
                                     onCheckedChange = { c -> onUpdateConfig { it.copy(assistiveTouchEnabled = c) } }
                                 )
                                 StudioToggleRow(
-                                    title = "Show Dynamic Island Over Other Apps",
+                                    title = "Show AssistiveTouch Over Other Apps",
                                     subtitle = if (uiState.liveActivity.hasOverlayPermission) {
                                         "Overlay permission granted • floats across the OS"
                                     } else {
@@ -350,9 +352,9 @@ fun CustomizationStudioSheet(
                                 ) {
                                     Text(
                                         if (uiState.liveActivity.hasNotificationAccess) {
-                                            "Call & Music Track Sync Active ✓"
+                                            "Media & Song Title Sync Active ✓"
                                         } else {
-                                            "Enable Live Call & Song Title Sync"
+                                            "Enable Live Media Track Sync"
                                         }
                                     )
                                 }
@@ -464,9 +466,44 @@ fun CustomizationStudioSheet(
                                     }
                                 }
                                 Text(
-                                    "Or choose a custom color theme:",
+                                    "Or pick any custom hue & color theme:",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.primary
+                                )
+                                var customHue by remember { mutableFloatStateOf(205f) }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(10.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                listOf(
+                                                    Color.Red, Color.Yellow, Color.Green,
+                                                    Color.Cyan, Color.Blue, Color.Magenta, Color.Red
+                                                )
+                                            )
+                                        )
+                                )
+                                Slider(
+                                    value = customHue,
+                                    onValueChange = { h ->
+                                        customHue = h
+                                        val argb = Color.hsl(h, 0.78f, 0.62f).toArgb().toLong() and 0xFFFFFFFFL
+                                        onUpdateConfig {
+                                            it.copy(
+                                                accentTheme = AccentTheme.CUSTOM_SPECTRUM,
+                                                customAccentColor = argb,
+                                                autoMatchWallpaperColors = false
+                                            )
+                                        }
+                                    },
+                                    valueRange = 0f..360f,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = MaterialTheme.colorScheme.primary,
+                                        activeTrackColor = MaterialTheme.colorScheme.primary,
+                                        inactiveTrackColor = Color.White.copy(alpha = 0.16f)
+                                    )
                                 )
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -484,6 +521,7 @@ fun CustomizationStudioSheet(
                                             AccentTheme.ELECTRIC_VIOLET -> ElectricViolet
                                             AccentTheme.OBSIDIAN_MONO -> ObsidianMono
                                             AccentTheme.DYNAMIC_SYSTEM -> MaterialTheme.colorScheme.primary
+                                            AccentTheme.CUSTOM_SPECTRUM -> config.customAccentColor?.let { Color(it) } ?: MaterialTheme.colorScheme.primary
                                         }
                                         val selected = !config.autoMatchWallpaperColors && config.accentTheme == accent
                                         Surface(
@@ -516,9 +554,10 @@ fun CustomizationStudioSheet(
 
                     StudioTab.WIDGETS -> {
                         item {
-                            StudioSectionCard(config = config, title = "Custom Image Widgets (${config.customWidgets.size})") {
+                            val totalPlaced = config.customWidgets.size + config.hostedAppWidgets.size
+                            StudioSectionCard(config = config, title = "Widget Studio ($totalPlaced placed)") {
                                 Text(
-                                    text = "Add personal photos or curated paintings as resizable widgets directly on your Home screen.",
+                                    text = "Add Calendar, Weather, Clock, Checklist, Countdown, Quote, Moon, Media, Photos, or installed Android app widgets.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = Color.White.copy(alpha = 0.75f)
                                 )
@@ -555,21 +594,22 @@ fun CustomizationStudioSheet(
                                         CustomPhotoWidgetCard(
                                             widget = widget,
                                             isEditMode = false,
+                                            config = config,
+                                            telemetry = uiState.telemetry,
                                             onClick = { onOpenAddWidget(widget) },
                                             onRemove = { onRemoveCustomWidget(widget.id) },
                                             modifier = Modifier.size(56.dp)
                                         )
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = widget.caption.ifBlank {
-                                                    if (widget.imagePath != null) "Custom Phone Photo"
-                                                    else widget.curatedArtwork.title
+                                                text = widget.customTitle.ifBlank {
+                                                    widget.caption.ifBlank { widget.widgetType.title }
                                                 },
                                                 style = MaterialTheme.typography.titleSmall,
                                                 color = Color.White
                                             )
                                             Text(
-                                                text = "Page ${widget.pageIndex + 1} • ${widget.frameStyle.title} • ${widget.sizeSpan.title}",
+                                                text = "Page ${widget.pageIndex + 1} • ${widget.widgetType.title} • ${widget.surfaceStyle.title}",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.primary
                                             )
@@ -579,6 +619,30 @@ fun CustomizationStudioSheet(
                                         }
                                         IconButton(onClick = { onRemoveCustomWidget(widget.id) }) {
                                             Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove widget", tint = MaterialTheme.colorScheme.error)
+                                        }
+                                    }
+                                }
+
+                                config.hostedAppWidgets.forEach { hosted ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .background(Color.White.copy(alpha = 0.06f))
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(hosted.label, style = MaterialTheme.typography.titleSmall, color = Color.White)
+                                            Text(
+                                                text = "Page ${hosted.pageIndex + 1} • Android App Widget • ${hosted.sizeSpan.title}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        IconButton(onClick = { onRemoveHostedWidget(hosted.appWidgetId) }) {
+                                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove system widget", tint = MaterialTheme.colorScheme.error)
                                         }
                                     }
                                 }
@@ -740,6 +804,13 @@ fun CustomizationStudioSheet(
                                     range = 0f..0.55f,
                                     onValueChange = { v -> onUpdateConfig { it.copy(wallpaperDimAlpha = v) } }
                                 )
+                                StudioSliderRow(
+                                    label = "Glass Corner Roundness",
+                                    valueText = "${config.glassCornerRadiusDp.toInt()} dp",
+                                    value = config.glassCornerRadiusDp,
+                                    range = 12f..36f,
+                                    onValueChange = { v -> onUpdateConfig { it.copy(glassCornerRadiusDp = v) } }
+                                )
                                 StudioToggleRow(
                                     title = "Specular Glass Borders",
                                     subtitle = "iOS 26 reflective edge highlights",
@@ -758,7 +829,7 @@ fun CustomizationStudioSheet(
 
                     StudioTab.ICONS_GRID -> {
                         item {
-                            StudioSectionCard(config = config, title = "Icon Shape & Rendering") {
+                            StudioSectionCard(config = config, title = "Icon Shape, Size & iOS 18 Engine") {
                                 Text("Icon Geometry", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     IconShapeStyle.entries.forEach { shapeStyle ->
@@ -771,7 +842,18 @@ fun CustomizationStudioSheet(
                                         )
                                     }
                                 }
-                                Text("iOS 26 Icon Engine", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                StudioSliderRow(
+                                    label = "Icon Corner Roundness",
+                                    valueText = "${(config.iconCornerRadiusFraction * 100).toInt()}%",
+                                    value = config.iconCornerRadiusFraction,
+                                    range = 0.08f..0.50f,
+                                    onValueChange = { r ->
+                                        onUpdateConfig {
+                                            it.copy(iconShape = IconShapeStyle.CUSTOM, iconCornerRadiusFraction = r)
+                                        }
+                                    }
+                                )
+                                Text("iOS 18 / 26 Icon Appearance", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     IconVisualStyle.entries.forEach { vis ->
                                         FilterChip(
@@ -782,22 +864,44 @@ fun CustomizationStudioSheet(
                                         )
                                     }
                                 }
-                                Text("Icon Size", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                if (config.iconVisualStyle == IconVisualStyle.TINTED_MONOCHROME ||
+                                    config.iconVisualStyle == IconVisualStyle.RADIANT_GLASS
+                                ) {
+                                    StudioSliderRow(
+                                        label = "Icon Tint Strength",
+                                        valueText = "${(config.iconTintStrength * 100).toInt()}%",
+                                        value = config.iconTintStrength,
+                                        range = 0.15f..1f,
+                                        onValueChange = { s -> onUpdateConfig { it.copy(iconTintStrength = s) } }
+                                    )
+                                }
+                                Text("Icon Size Presets & Fine Slider", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     IconSizeOption.entries.forEach { sizeOpt ->
                                         FilterChip(
-                                            selected = config.iconSize == sizeOpt,
-                                            onClick = { onUpdateConfig { it.copy(iconSize = sizeOpt) } },
+                                            selected = kotlin.math.abs(config.iconCustomSizeDp - sizeOpt.sizeDp.toFloat()) <= 2f,
+                                            onClick = {
+                                                onUpdateConfig {
+                                                    it.copy(iconSize = sizeOpt, iconCustomSizeDp = sizeOpt.sizeDp.toFloat())
+                                                }
+                                            },
                                             label = { Text(sizeOpt.title) },
                                             shape = CircleShape
                                         )
                                     }
                                 }
+                                StudioSliderRow(
+                                    label = "Exact Icon Size",
+                                    valueText = "${config.iconCustomSizeDp.toInt()} dp",
+                                    value = config.iconCustomSizeDp,
+                                    range = 44f..72f,
+                                    onValueChange = { s -> onUpdateConfig { it.copy(iconCustomSizeDp = s) } }
+                                )
                             }
                         }
 
                         item {
-                            StudioSectionCard(config = config, title = "Grid & Floating Dock") {
+                            StudioSectionCard(config = config, title = "Grid, Edit Jiggle & Floating Dock") {
                                 Text("Home & Drawer Columns", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     listOf(4, 5).forEach { cols ->
@@ -812,50 +916,102 @@ fun CustomizationStudioSheet(
                                 }
                                 StudioToggleRow(
                                     title = "Show App Labels",
-                                    subtitle = "Display app titles beneath home & drawer icons",
+                                    subtitle = "Turn off for the iOS 18 clean Large Icon look",
                                     checked = config.showAppLabels,
                                     onCheckedChange = { c -> onUpdateConfig { it.copy(showAppLabels = c) } }
                                 )
                                 StudioToggleRow(
+                                    title = "iOS Icon Jiggle in Edit Mode",
+                                    subtitle = "Subtle icon wobble when customizing Home screen",
+                                    checked = config.jiggleOnEdit,
+                                    onCheckedChange = { c -> onUpdateConfig { it.copy(jiggleOnEdit = c) } }
+                                )
+                                StudioToggleRow(
                                     title = "Show Bottom Dock",
-                                    subtitle = "Pin favorite apps + 2x2 App Library folder on dock",
+                                    subtitle = "Pin favorite apps on bottom glass dock",
                                     checked = config.showDock,
                                     onCheckedChange = { c -> onUpdateConfig { it.copy(showDock = c) } }
                                 )
-                                StudioToggleRow(
-                                    title = "Floating Glass Dock",
-                                    subtitle = "Wrap dock inside an iOS 26 frosted capsule",
-                                    checked = config.dockFloatingGlass,
-                                    onCheckedChange = { c -> onUpdateConfig { it.copy(dockFloatingGlass = c) } }
-                                )
+                                if (config.showDock) {
+                                    Text("Dock App Slots", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        listOf(3, 4, 5).forEach { count ->
+                                            FilterChip(
+                                                selected = config.dockIconCount == count,
+                                                onClick = { onUpdateConfig { it.copy(dockIconCount = count) } },
+                                                label = { Text("$count Apps") },
+                                                shape = CircleShape
+                                            )
+                                        }
+                                    }
+                                    StudioToggleRow(
+                                        title = "Dock App Library Folder Tile",
+                                        subtitle = "Show 2x2 App Library shortcut inside the dock",
+                                        checked = config.showDockLibraryTile,
+                                        onCheckedChange = { c -> onUpdateConfig { it.copy(showDockLibraryTile = c) } }
+                                    )
+                                    StudioToggleRow(
+                                        title = "Floating Glass Dock",
+                                        subtitle = "Wrap dock inside an iOS 26 frosted capsule",
+                                        checked = config.dockFloatingGlass,
+                                        onCheckedChange = { c -> onUpdateConfig { it.copy(dockFloatingGlass = c) } }
+                                    )
+                                }
                             }
                         }
                     }
 
-                    StudioTab.CLOCK_ISLAND -> {
+                    StudioTab.CLOCK_LOCK -> {
                         item {
-                            StudioSectionCard(config = config, title = "Clock Typography & Lock Screen") {
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    ClockStyle.entries.forEach { cs ->
-                                        FilterChip(
-                                            selected = config.clockStyle == cs,
-                                            onClick = { onUpdateConfig { it.copy(clockStyle = cs) } },
-                                            label = { Text(cs.title) },
-                                            shape = CircleShape
-                                        )
+                            StudioSectionCard(config = config, title = "Home & Lock Screen Clock") {
+                                StudioToggleRow(
+                                    title = "Show Hero Home Clock",
+                                    subtitle = "Display large editorial clock on Home Page 1",
+                                    checked = config.showHomeClock,
+                                    onCheckedChange = { c -> onUpdateConfig { it.copy(showHomeClock = c) } }
+                                )
+                                StudioToggleRow(
+                                    title = "Show Date & Focus Pill",
+                                    subtitle = "Show date, battery & active Focus pill beneath clock",
+                                    checked = config.showAtAGlancePill,
+                                    onCheckedChange = { c -> onUpdateConfig { it.copy(showAtAGlancePill = c) } }
+                                )
+                                if (config.showHomeClock) {
+                                    StudioSliderRow(
+                                        label = "Clock Size",
+                                        valueText = "${config.homeClockSizeSp.toInt()} sp",
+                                        value = config.homeClockSizeSp,
+                                        range = 36f..86f,
+                                        onValueChange = { sz -> onUpdateConfig { it.copy(homeClockSizeSp = sz) } }
+                                    )
+                                    Text("Clock Font Style", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        ClockStyle.entries.forEach { cs ->
+                                            FilterChip(
+                                                selected = config.clockStyle == cs,
+                                                onClick = { onUpdateConfig { it.copy(clockStyle = cs) } },
+                                                label = { Text(cs.title) },
+                                                shape = CircleShape
+                                            )
+                                        }
+                                    }
+                                    Text("Clock Finish & Color", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        ClockColorStyle.entries.forEach { ccs ->
+                                            FilterChip(
+                                                selected = config.clockColorStyle == ccs,
+                                                onClick = { onUpdateConfig { it.copy(clockColorStyle = ccs) } },
+                                                label = { Text(ccs.title) },
+                                                shape = CircleShape
+                                            )
+                                        }
                                     }
                                 }
                                 StudioToggleRow(
                                     title = "24-Hour Format",
-                                    subtitle = "Display 24-hour time in status bar, lock screen & home clock",
+                                    subtitle = "Display 24-hour time across lock screen & home clock",
                                     checked = config.use24HourClock,
                                     onCheckedChange = { c -> onUpdateConfig { it.copy(use24HourClock = c) } }
-                                )
-                                StudioToggleRow(
-                                    title = "Dynamic Island & Live Activities",
-                                    subtitle = "Show interactive top Focus, Timer & Audio pill",
-                                    checked = config.showDynamicIsland,
-                                    onCheckedChange = { c -> onUpdateConfig { it.copy(showDynamicIsland = c) } }
                                 )
                                 FilledTonalButton(
                                     onClick = onOpenLockScreen,
@@ -987,7 +1143,7 @@ private fun StudioLivePreviewCard(config: LauncherConfig) {
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    val previewShape = resolveIconShape(config.iconShape)
+                    val previewShape = resolveIconShape(config.iconShape, config.iconCornerRadiusFraction)
                     repeat(3) { idx ->
                         Box(
                             modifier = Modifier

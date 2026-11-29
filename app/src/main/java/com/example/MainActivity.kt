@@ -1,5 +1,8 @@
 package com.example
 
+import android.app.Activity
+import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
@@ -37,6 +40,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,7 +48,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.model.HostedAppWidget
 import com.example.model.StudioTab
+import com.example.model.WidgetSizeSpan
 import com.example.ui.components.AssistiveTouchOrb
 import com.example.ui.components.LocalAetherVisualConfig
 import com.example.ui.screens.AddCustomWidgetDialog
@@ -53,6 +59,7 @@ import com.example.ui.screens.AppDrawerSheet
 import com.example.ui.screens.ControlCenterOverlay
 import com.example.ui.screens.CustomizationStudioSheet
 import com.example.ui.screens.FolderOverlayDialog
+import com.example.ui.screens.HomeCustomizeSheet
 import com.example.ui.screens.HomeWorkspaceScreen
 import com.example.ui.screens.IosLockScreenOverlay
 import com.example.ui.screens.RenameAppDialog
@@ -63,6 +70,17 @@ import com.example.viewmodel.LauncherViewModel
 class MainActivity : ComponentActivity() {
 
     private val viewModel: LauncherViewModel by viewModels()
+    private val appWidgetHost: AppWidgetHost by lazy { AppWidgetHost(this, 2609) }
+
+    override fun onStart() {
+        super.onStart()
+        runCatching { appWidgetHost.startListening() }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        runCatching { appWidgetHost.stopListening() }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -77,6 +95,81 @@ class MainActivity : ComponentActivity() {
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             var totalHomePages by remember { mutableIntStateOf(1) }
+            var pendingWidgetPage by remember { mutableIntStateOf(0) }
+            var pendingWidgetSpan by remember { mutableStateOf(WidgetSizeSpan.WIDE_2X1) }
+
+            fun commitHostedWidget(appWidgetId: Int) {
+                val info = runCatching {
+                    AppWidgetManager.getInstance(this@MainActivity).getAppWidgetInfo(appWidgetId)
+                }.getOrNull()
+                val pkg = info?.provider?.packageName.orEmpty()
+                val label = runCatching { info?.loadLabel(packageManager) }.getOrNull()
+                    ?.takeIf { it.isNotBlank() } ?: "App Widget"
+                viewModel.addHostedAppWidget(
+                    HostedAppWidget(
+                        appWidgetId = appWidgetId,
+                        providerPackage = pkg,
+                        label = label,
+                        sizeSpan = pendingWidgetSpan,
+                        pageIndex = pendingWidgetPage
+                    )
+                )
+            }
+
+            val configureWidgetLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.StartActivityForResult()
+            ) { result ->
+                val widgetId = result.data?.getIntExtra(
+                    AppWidgetManager.EXTRA_APPWIDGET_ID,
+                    AppWidgetManager.INVALID_APPWIDGET_ID
+                ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
+                if (result.resultCode == Activity.RESULT_OK && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                    commitHostedWidget(widgetId)
+                } else if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                    runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
+                }
+            }
+
+            val pickWidgetLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.StartActivityForResult()
+            ) { result ->
+                val widgetId = result.data?.getIntExtra(
+                    AppWidgetManager.EXTRA_APPWIDGET_ID,
+                    AppWidgetManager.INVALID_APPWIDGET_ID
+                ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
+                if (result.resultCode == Activity.RESULT_OK && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                    val info = runCatching {
+                        AppWidgetManager.getInstance(this@MainActivity).getAppWidgetInfo(widgetId)
+                    }.getOrNull()
+                    val configure = info?.configure
+                    if (configure != null) {
+                        val cfgIntent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).apply {
+                            component = configure
+                            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                        }
+                        runCatching { configureWidgetLauncher.launch(cfgIntent) }
+                            .onFailure { commitHostedWidget(widgetId) }
+                    } else {
+                        commitHostedWidget(widgetId)
+                    }
+                } else if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                    runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
+                }
+            }
+
+            val launchSystemWidgetPicker: (Int, WidgetSizeSpan) -> Unit = { targetPage, span ->
+                pendingWidgetPage = targetPage.coerceAtLeast(0)
+                pendingWidgetSpan = span
+                runCatching {
+                    val id = appWidgetHost.allocateAppWidgetId()
+                    val pickIntent = Intent(AppWidgetManager.ACTION_APPWIDGET_PICK).apply {
+                        putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                    }
+                    pickWidgetLauncher.launch(pickIntent)
+                }.onFailure {
+                    viewModel.showBanner("Android widget picker unavailable on this device")
+                }
+            }
 
             val rolePromptLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.StartActivityForResult()
@@ -114,9 +207,9 @@ class MainActivity : ComponentActivity() {
                 uiState.showControlCenter ||
                 uiState.showSpotlight ||
                 uiState.showCustomizationStudio ||
+                uiState.showHomeCustomizeSheet ||
                 uiState.showAddWidgetDialog ||
                 uiState.expandedFolder != null ||
-                uiState.isIslandExpanded ||
                 uiState.contextMenuApp != null ||
                 uiState.renameTargetApp != null ||
                 uiState.isHomeEditMode
@@ -145,7 +238,7 @@ class MainActivity : ComponentActivity() {
                     uiState.contextMenuApp != null -> viewModel.dismissContextMenu()
                     uiState.expandedFolder != null -> viewModel.dismissFolder()
                     uiState.showAddWidgetDialog -> viewModel.dismissAddWidgetDialog()
-                    uiState.isIslandExpanded -> viewModel.collapseIsland()
+                    uiState.showHomeCustomizeSheet -> viewModel.dismissHomeCustomizeSheet()
                     uiState.isHomeEditMode -> viewModel.setHomeEditMode(false)
                     else -> viewModel.dismissAllOverlays()
                 }
@@ -153,6 +246,7 @@ class MainActivity : ComponentActivity() {
 
             AetherTheme(
                 accentTheme = uiState.config.accentTheme,
+                customAccentColor = uiState.config.customAccentColor,
                 focusMode = uiState.config.activeFocusMode,
                 autoMatchWallpaperColors = uiState.config.autoMatchWallpaperColors,
                 extractedPrimaryColor = uiState.config.extractedPrimaryColor,
@@ -162,19 +256,17 @@ class MainActivity : ComponentActivity() {
                     Box(modifier = Modifier.fillMaxSize()) {
                         HomeWorkspaceScreen(
                             uiState = uiState,
+                            appWidgetHost = appWidgetHost,
                             extraBlurDp = extraBlurDp,
                             onLaunchApp = viewModel::launchApp,
                             onLongPressApp = viewModel::showContextMenu,
                             onUnpinHomeApp = viewModel::togglePinToHome,
                             onOpenFolder = viewModel::openFolder,
-                            onToggleIsland = viewModel::toggleIslandExpanded,
-                            onSelectFocus = viewModel::setFocusMode,
                             onToggleTimer = viewModel::toggleFocusTimer,
                             onResetTimer = viewModel::resetFocusTimer,
                             onToggleMedia = viewModel::toggleMediaPlay,
                             onSkipMedia = viewModel::skipTrack,
                             onPreviousMedia = viewModel::previousTrack,
-                            onOpenNotificationAccess = viewModel::openNotificationAccessSettings,
                             onOpenDrawer = {
                                 viewModel.selectDrawerCategory(null)
                                 viewModel.openAppDrawer()
@@ -185,15 +277,23 @@ class MainActivity : ComponentActivity() {
                             },
                             onOpenControlCenter = viewModel::openControlCenter,
                             onOpenStudio = viewModel::openCustomizationStudio,
+                            onOpenHomeCustomize = viewModel::openHomeCustomizeSheet,
                             onOpenAddWidget = { existing, pageIdx ->
                                 viewModel.openAddWidgetDialog(existing, pageIdx)
                             },
                             onCreateNewHomePage = { openWidget, count ->
                                 viewModel.createNewHomePage(openWidget, count)
                             },
+                            onDeleteHomePage = viewModel::deleteHomePage,
                             onConsumeRequestedHomeSubPage = viewModel::consumeRequestedHomeSubPage,
                             onHomePagesCountChanged = { totalHomePages = it },
+                            onOccupiedAppPagesChanged = viewModel::updateOccupiedAppPages,
+                            onUpdateWidgetInline = viewModel::updateWidgetInline,
                             onRemoveCustomWidget = viewModel::removeCustomWidget,
+                            onRemoveHostedWidget = { id ->
+                                runCatching { appWidgetHost.deleteAppWidgetId(id) }
+                                viewModel.removeHostedAppWidget(id)
+                            },
                             onTriggerDoubleTap = {
                                 viewModel.triggerGestureAction(uiState.config.doubleTapAction)
                             },
@@ -315,6 +415,10 @@ class MainActivity : ComponentActivity() {
                                 viewModel.createNewHomePage(openAddWidgetAfter = true, currentTotalHomePages = totalHomePages)
                             },
                             onRemoveCustomWidget = viewModel::removeCustomWidget,
+                            onRemoveHostedWidget = { id ->
+                                runCatching { appWidgetHost.deleteAppWidgetId(id) }
+                                viewModel.removeHostedAppWidget(id)
+                            },
                             onSetAlwaysOnOverlay = viewModel::setAlwaysOnOverlay,
                             onOpenNotificationAccess = viewModel::openNotificationAccessSettings,
                             onSyncSystemWallpaper = viewModel::syncCurrentWallpaperToSystem,
@@ -345,16 +449,34 @@ class MainActivity : ComponentActivity() {
                     }
 
                     AnimatedVisibility(
+                        visible = uiState.showHomeCustomizeSheet,
+                        enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
+                        exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut()
+                    ) {
+                        HomeCustomizeSheet(
+                            config = uiState.config,
+                            onUpdateConfig = viewModel::updateConfig,
+                            onOpenFullStudio = {
+                                viewModel.dismissHomeCustomizeSheet()
+                                viewModel.openCustomizationStudio(StudioTab.ICONS_GRID)
+                            },
+                            onDismiss = viewModel::dismissHomeCustomizeSheet
+                        )
+                    }
+
+                    AnimatedVisibility(
                         visible = uiState.showAddWidgetDialog,
                         enter = fadeIn() + scaleIn(initialScale = 0.94f),
                         exit = fadeOut() + scaleOut(targetScale = 0.94f)
                     ) {
                         AddCustomWidgetDialog(
                             config = uiState.config,
+                            telemetry = uiState.telemetry,
                             existingWidget = uiState.editingWidget,
                             defaultPageIndex = uiState.pendingWidgetPageIndex,
                             totalHomePages = totalHomePages,
                             onPersistWidgetImage = viewModel::persistWidgetImage,
+                            onPickSystemWidget = launchSystemWidgetPicker,
                             onSaveWidget = viewModel::saveCustomWidget,
                             onDeleteWidget = viewModel::removeCustomWidget,
                             onDismiss = viewModel::dismissAddWidgetDialog
@@ -366,6 +488,7 @@ class MainActivity : ComponentActivity() {
                         !uiState.showLockScreen &&
                         !uiState.showControlCenter &&
                         !uiState.showCustomizationStudio &&
+                        !uiState.showHomeCustomizeSheet &&
                         !uiState.showAddWidgetDialog
                     ) {
                         AssistiveTouchOrb(
@@ -378,10 +501,7 @@ class MainActivity : ComponentActivity() {
                             onCreateWidgetPage = {
                                 viewModel.createNewHomePage(openAddWidgetAfter = true, currentTotalHomePages = totalHomePages)
                             },
-                            onToggleDynamicIsland = {
-                                viewModel.updateConfig { it.copy(showDynamicIsland = true) }
-                                viewModel.toggleIslandExpanded()
-                            },
+                            onOpenSmartSearch = viewModel::openSpotlight,
                             onOpenLockScreen = viewModel::openLockScreen,
                             onOpenStudio = { viewModel.openCustomizationStudio(StudioTab.PRESETS) }
                         )

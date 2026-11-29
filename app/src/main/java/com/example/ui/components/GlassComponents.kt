@@ -105,7 +105,7 @@ val ScallopedFlowerShape: Shape = GenericShape { size, _ ->
     close()
 }
 
-fun resolveIconShape(style: IconShapeStyle): Shape = when (style) {
+fun resolveIconShape(style: IconShapeStyle, customRadiusFraction: Float = 0.28f): Shape = when (style) {
     IconShapeStyle.SQUIRCLE -> RoundedCornerShape(percent = 28)
     IconShapeStyle.CIRCLE -> CircleShape
     IconShapeStyle.SCALLOPED -> ScallopedFlowerShape
@@ -116,6 +116,7 @@ fun resolveIconShape(style: IconShapeStyle): Shape = when (style) {
         bottomEnd = 24.dp
     )
     IconShapeStyle.ROUNDED_SQUARE -> RoundedCornerShape(14.dp)
+    IconShapeStyle.CUSTOM -> RoundedCornerShape(percent = (customRadiusFraction.coerceIn(0.06f, 0.50f) * 100).toInt())
 }
 
 @DrawableRes
@@ -315,8 +316,8 @@ fun AppIconTile(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
-    val shape = resolveIconShape(config.iconShape)
-    val iconSize = config.iconSize.sizeDp.dp
+    val shape = resolveIconShape(config.iconShape, config.iconCornerRadiusFraction)
+    val iconSize = config.iconCustomSizeDp.coerceIn(44f, 72f).dp
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
@@ -332,7 +333,7 @@ fun AppIconTile(
         label = "icon_press_scale"
     )
 
-    val jiggleAngle = if (isEditMode && config.animationsEnabled) {
+    val jiggleAngle = if (isEditMode && config.animationsEnabled && config.jiggleOnEdit) {
         val transition = rememberInfiniteTransition(label = "jiggle")
         val angle by transition.animateFloat(
             initialValue = -1.8f,
@@ -352,8 +353,12 @@ fun AppIconTile(
             val matrix = ColorMatrix().apply { setToSaturation(0.18f) }
             ColorFilter.colorMatrix(matrix)
         }
+        IconVisualStyle.DARK_ICONS -> {
+            val matrix = ColorMatrix().apply { setToSaturation(0.72f) }
+            ColorFilter.colorMatrix(matrix)
+        }
         IconVisualStyle.TINTED_MONOCHROME -> {
-            val matrix = ColorMatrix().apply { setToSaturation(0.05f) }
+            val matrix = ColorMatrix().apply { setToSaturation(0.08f) }
             ColorFilter.colorMatrix(matrix)
         }
         IconVisualStyle.VINTAGE_GOLD -> {
@@ -432,12 +437,32 @@ fun AppIconTile(
                                     ),
                                     shape
                                 )
+                            IconVisualStyle.DARK_ICONS -> Modifier
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(
+                                            Color(0xFF1E222E),
+                                            Color(0xFF0E1118)
+                                        )
+                                    )
+                                )
+                                .border(
+                                    1.1.dp,
+                                    Brush.linearGradient(
+                                        listOf(
+                                            Color.White.copy(alpha = 0.26f),
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
+                                            Color.Black.copy(alpha = 0.4f)
+                                        )
+                                    ),
+                                    shape
+                                )
                             IconVisualStyle.TINTED_MONOCHROME -> Modifier
                                 .background(
                                     Brush.linearGradient(
                                         listOf(
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.88f),
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                                            MaterialTheme.colorScheme.primary.copy(alpha = (0.45f + config.iconTintStrength * 0.48f).coerceAtMost(0.95f)),
+                                            MaterialTheme.colorScheme.primary.copy(alpha = (0.28f + config.iconTintStrength * 0.42f).coerceAtMost(0.85f))
                                         )
                                     )
                                 )
@@ -461,6 +486,7 @@ fun AppIconTile(
                     val innerPadding = when (config.iconVisualStyle) {
                         IconVisualStyle.RADIANT_GLASS -> 0.dp
                         IconVisualStyle.ORIGINAL -> 0.dp
+                        IconVisualStyle.DARK_ICONS -> 5.dp
                         IconVisualStyle.VINTAGE_GOLD -> 4.dp
                         IconVisualStyle.CLEAR_GLASS -> 6.dp
                         IconVisualStyle.TINTED_MONOCHROME -> 6.dp
@@ -477,6 +503,7 @@ fun AppIconTile(
                             .graphicsLayer {
                                 alpha = when (config.iconVisualStyle) {
                                     IconVisualStyle.CLEAR_GLASS -> 0.86f
+                                    IconVisualStyle.DARK_ICONS -> 0.92f
                                     IconVisualStyle.TINTED_MONOCHROME -> 0.90f
                                     else -> 1f
                                 }
@@ -513,12 +540,26 @@ fun AppIconTile(
                                     )
                             )
                         }
+                        IconVisualStyle.DARK_ICONS -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                Color.Black.copy(alpha = 0.14f),
+                                                Color.Black.copy(alpha = 0.28f)
+                                            )
+                                        )
+                                    )
+                            )
+                        }
                         IconVisualStyle.TINTED_MONOCHROME -> {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .background(
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.30f),
+                                        MaterialTheme.colorScheme.primary.copy(alpha = (0.12f + config.iconTintStrength * 0.28f).coerceAtMost(0.45f)),
                                         shape = shape
                                     )
                             )
@@ -600,8 +641,8 @@ fun HomeFolderTile(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
-    val shape = resolveIconShape(config.iconShape)
-    val iconSize = config.iconSize.sizeDp.dp
+    val shape = resolveIconShape(config.iconShape, config.iconCornerRadiusFraction)
+    val iconSize = config.iconCustomSizeDp.coerceIn(44f, 72f).dp
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
@@ -732,8 +773,8 @@ fun AetherHubTile(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
-    val shape = resolveIconShape(config.iconShape)
-    val iconSize = config.iconSize.sizeDp.dp
+    val shape = resolveIconShape(config.iconShape, config.iconCornerRadiusFraction)
+    val iconSize = config.iconCustomSizeDp.coerceIn(44f, 72f).dp
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(

@@ -8,27 +8,19 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
-import android.os.Handler
 import android.os.IBinder
-import android.os.Looper
 import android.provider.Settings
-import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.TextView
 import com.example.MainActivity
 import com.example.R
-import com.example.data.SystemActivityMonitor
 import kotlin.math.abs
 
 class AetherFloatingOverlayService : Service() {
@@ -36,7 +28,7 @@ class AetherFloatingOverlayService : Service() {
     companion object {
         const val ACTION_START = "com.example.aether.ACTION_START_OVERLAY"
         const val ACTION_STOP = "com.example.aether.ACTION_STOP_OVERLAY"
-        private const val CHANNEL_ID = "aether_always_on_island"
+        private const val CHANNEL_ID = "aether_assistive_overlay"
         private const val NOTIFICATION_ID = 2606
 
         fun sync(context: Context, enabled: Boolean) {
@@ -64,21 +56,8 @@ class AetherFloatingOverlayService : Service() {
     }
 
     private var windowManager: WindowManager? = null
-    private var islandRoot: LinearLayout? = null
-    private var islandDot: View? = null
-    private var islandText: TextView? = null
-    private var islandBadge: TextView? = null
     private var assistiveOrb: FrameLayout? = null
     private var isAdded = false
-
-    private val handler = Handler(Looper.getMainLooper())
-    private val pollRunnable = object : Runnable {
-        override fun run() {
-            SystemActivityMonitor.pollDeviceAudioAndCallState(this@AetherFloatingOverlayService)
-            refreshIslandVisuals()
-            handler.postDelayed(this, 1000L)
-        }
-    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -89,14 +68,11 @@ class AetherFloatingOverlayService : Service() {
         }
         startAsForeground()
         ensureOverlayAttached()
-        handler.removeCallbacks(pollRunnable)
-        handler.post(pollRunnable)
         return START_STICKY
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        handler.removeCallbacks(pollRunnable)
         removeOverlays()
     }
 
@@ -115,7 +91,7 @@ class AetherFloatingOverlayService : Service() {
             val nm = getSystemService(NotificationManager::class.java)
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Aether Dynamic Island Overlay",
+                "Aether AssistiveTouch Overlay",
                 NotificationManager.IMPORTANCE_MIN
             ).apply {
                 setShowBadge(false)
@@ -130,8 +106,8 @@ class AetherFloatingOverlayService : Service() {
             Notification.Builder(this)
         }
         val notification = builder
-            .setContentTitle("Aether Always-On Island")
-            .setContentText("Dynamic Island & AssistiveTouch active")
+            .setContentTitle("Aether AssistiveTouch")
+            .setContentText("Floating Control Center shortcut active")
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
@@ -166,79 +142,6 @@ class AetherFloatingOverlayService : Service() {
             WindowManager.LayoutParams.TYPE_PHONE
         }
 
-        // 1. Top-Center Dynamic Island Pill
-        val islandLayout = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(6), dp(12), dp(6))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(999).toFloat()
-                setColor(0xEE080B14.toInt())
-                setStroke(dp(1), 0x44FFFFFF)
-            }
-            setOnClickListener {
-                val act = SystemActivityMonitor.activity.value
-                if (act.isMusicPlaying || act.hasActiveMediaSession) {
-                    SystemActivityMonitor.playPause(this@AetherFloatingOverlayService)
-                    refreshIslandVisuals()
-                } else {
-                    openAetherControlCenter()
-                }
-            }
-            setOnLongClickListener {
-                openAetherControlCenter()
-                true
-            }
-        }
-
-        val dotView = View(this).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(0xFF38BDF8.toInt())
-            }
-        }
-        islandLayout.addView(dotView, LinearLayout.LayoutParams(dp(8), dp(8)).apply {
-            marginEnd = dp(8)
-        })
-
-        val labelView = TextView(this).apply {
-            text = "Aether"
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            typeface = Typeface.DEFAULT_BOLD
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            maxWidth = dp(170)
-        }
-        islandLayout.addView(labelView)
-
-        val badgeView = TextView(this).apply {
-            text = ""
-            setTextColor(0xFF38BDF8.toInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            typeface = Typeface.DEFAULT_BOLD
-            visibility = View.GONE
-        }
-        islandLayout.addView(badgeView, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply {
-            marginStart = dp(8)
-        })
-
-        val islandParams = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            overlayType,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = dp(34)
-        }
-
-        // 2. Floating Draggable iOS AssistiveTouch Orb
         val orbContainer = FrameLayout(this).apply {
             val sizePx = dp(52)
             background = GradientDrawable().apply {
@@ -314,15 +217,9 @@ class AetherFloatingOverlayService : Service() {
         }
 
         runCatching {
-            wm.addView(islandLayout, islandParams)
             wm.addView(orbContainer, orbParams)
-            islandRoot = islandLayout
-            islandDot = dotView
-            islandText = labelView
-            islandBadge = badgeView
             assistiveOrb = orbContainer
             isAdded = true
-            refreshIslandVisuals()
         }
     }
 
@@ -334,48 +231,10 @@ class AetherFloatingOverlayService : Service() {
         runCatching { startActivity(intent) }
     }
 
-    private fun refreshIslandVisuals() {
-        val act = SystemActivityMonitor.activity.value
-        val dotBg = islandDot?.background as? GradientDrawable
-        val rootBg = islandRoot?.background as? GradientDrawable
-
-        when {
-            act.isCallActive -> {
-                dotBg?.setColor(0xFF22C55E.toInt())
-                rootBg?.setStroke(dp(1), 0xAA22C55E.toInt())
-                islandText?.text = act.callLabel.ifBlank { "Active Call" }
-                val secs = if (act.callStartedAtMs > 0L) {
-                    ((System.currentTimeMillis() - act.callStartedAtMs) / 1000L).coerceAtLeast(0L)
-                } else 0L
-                val mm = secs / 60
-                val ss = secs % 60
-                islandBadge?.text = String.format("%02d:%02d", mm, ss)
-                islandBadge?.setTextColor(0xFF4ADE80.toInt())
-                islandBadge?.visibility = View.VISIBLE
-            }
-            act.isMusicPlaying -> {
-                dotBg?.setColor(0xFF38BDF8.toInt())
-                rootBg?.setStroke(dp(1), 0x8838BDF8.toInt())
-                islandText?.text = act.musicTitle.ifBlank { "Now Playing" }
-                islandBadge?.text = "♫"
-                islandBadge?.setTextColor(0xFF38BDF8.toInt())
-                islandBadge?.visibility = View.VISIBLE
-            }
-            else -> {
-                dotBg?.setColor(0xFF94A3B8.toInt())
-                rootBg?.setStroke(dp(1), 0x44FFFFFF)
-                islandText?.text = "Aether"
-                islandBadge?.visibility = View.GONE
-            }
-        }
-    }
-
     private fun removeOverlays() {
         if (!isAdded) return
         val wm = windowManager
-        runCatching { islandRoot?.let { wm?.removeViewImmediate(it) } }
         runCatching { assistiveOrb?.let { wm?.removeViewImmediate(it) } }
-        islandRoot = null
         assistiveOrb = null
         isAdded = false
     }

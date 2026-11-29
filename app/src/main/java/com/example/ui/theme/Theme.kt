@@ -14,6 +14,7 @@ import com.example.model.FocusMode
 @Composable
 fun AetherTheme(
     accentTheme: AccentTheme = AccentTheme.SEPIA_BRONZE,
+    customAccentColor: Long? = null,
     focusMode: FocusMode = FocusMode.PERSONAL,
     autoMatchWallpaperColors: Boolean = false,
     extractedPrimaryColor: Long? = null,
@@ -30,6 +31,7 @@ fun AetherTheme(
             focusMode == FocusMode.SLEEP -> FocusSleepAccent
             focusMode == FocusMode.WORK -> FocusWorkAccent
             useExtracted -> Color(extractedPrimaryColor)
+            accentTheme == AccentTheme.CUSTOM_SPECTRUM && customAccentColor != null -> Color(customAccentColor)
             else -> when (accentTheme) {
                 AccentTheme.SEPIA_BRONZE -> SepiaBronze
                 AccentTheme.CRIMSON_GOLD -> AntiqueGoldLight
@@ -41,9 +43,10 @@ fun AetherTheme(
                 AccentTheme.ELECTRIC_VIOLET -> ElectricViolet
                 AccentTheme.OBSIDIAN_MONO -> ObsidianMono
                 AccentTheme.DYNAMIC_SYSTEM -> SepiaBronze
+                AccentTheme.CUSTOM_SPECTRUM -> customAccentColor?.let { Color(it) } ?: AuroraCyan
             }
         }
-        val surfaceTint = if (useExtracted) {
+        val surfaceTint = if (useExtracted || accentTheme == AccentTheme.CUSTOM_SPECTRUM) {
             lerp(ObsidianSurface, primaryAccent, 0.14f)
         } else {
             when (accentTheme) {
@@ -55,6 +58,8 @@ fun AetherTheme(
         }
         val secondaryAccent = if (useExtracted) {
             Color(extractedSecondaryColor ?: extractedPrimaryColor)
+        } else if (accentTheme == AccentTheme.CUSTOM_SPECTRUM && customAccentColor != null) {
+            lerp(Color(customAccentColor), Color.White, 0.35f)
         } else {
             when (accentTheme) {
                 AccentTheme.SEPIA_BRONZE -> AntiqueGoldLight

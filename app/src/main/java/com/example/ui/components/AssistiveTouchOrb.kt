@@ -19,10 +19,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,10 +28,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddToHomeScreen
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -69,7 +67,7 @@ fun AssistiveTouchOrb(
     onOpenControlCenter: () -> Unit,
     onGoHome: () -> Unit,
     onCreateWidgetPage: () -> Unit,
-    onToggleDynamicIsland: () -> Unit,
+    onOpenSmartSearch: () -> Unit,
     onOpenLockScreen: () -> Unit,
     onOpenStudio: () -> Unit,
     modifier: Modifier = Modifier
@@ -192,11 +190,11 @@ fun AssistiveTouchOrb(
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
                         AssistiveMenuTile(
-                            icon = Icons.Rounded.AutoAwesome,
-                            label = "Dynamic\nIsland",
+                            icon = Icons.Rounded.Search,
+                            label = "Smart\nSearch",
                             onClick = {
                                 isMenuOpen = false
-                                onToggleDynamicIsland()
+                                onOpenSmartSearch()
                             }
                         )
                         AssistiveMenuTile(

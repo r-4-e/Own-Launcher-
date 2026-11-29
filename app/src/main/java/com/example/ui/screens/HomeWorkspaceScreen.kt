@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.appwidget.AppWidgetHost
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -12,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,16 +33,15 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.AddToHomeScreen
 import androidx.compose.material.icons.rounded.Apps
@@ -51,10 +52,12 @@ import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DashboardCustomize
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -68,6 +71,7 @@ import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -108,13 +112,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.AppCategory
 import com.example.model.AppEntry
+import com.example.model.ClockColorStyle
 import com.example.model.ClockStyle
 import com.example.model.CustomPhotoWidget
-import com.example.model.FocusMode
 import com.example.model.HomeFolder
 import com.example.model.HomeGridItem
 import com.example.model.HomeLayoutPacker
 import com.example.model.HomePageContent
+import com.example.model.HostedAppWidget
 import com.example.model.IconSizeOption
 import com.example.model.LauncherConfig
 import com.example.model.LauncherUiState
@@ -123,9 +128,9 @@ import com.example.model.WidgetSizeSpan
 import com.example.ui.components.AetherHubTile
 import com.example.ui.components.AppIconTile
 import com.example.ui.components.CustomPhotoWidgetCard
-import com.example.ui.components.DynamicIslandPill
 import com.example.ui.components.HomeAestheticWidgetsSection
 import com.example.ui.components.HomeFolderTile
+import com.example.ui.components.HostedAppWidgetCard
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.WallpaperBackdrop
 import com.example.ui.components.resolveIconShape
@@ -144,28 +149,31 @@ import kotlin.math.absoluteValue
 @Composable
 fun HomeWorkspaceScreen(
     uiState: LauncherUiState,
+    appWidgetHost: AppWidgetHost? = null,
     extraBlurDp: Dp = 0.dp,
     onLaunchApp: (AppEntry) -> Unit,
     onLongPressApp: (AppEntry) -> Unit,
     onUnpinHomeApp: (AppEntry) -> Unit,
     onOpenFolder: (HomeFolder) -> Unit,
-    onToggleIsland: () -> Unit,
-    onSelectFocus: (FocusMode) -> Unit,
     onToggleTimer: () -> Unit,
     onResetTimer: () -> Unit,
     onToggleMedia: () -> Unit,
     onSkipMedia: () -> Unit,
     onPreviousMedia: () -> Unit,
-    onOpenNotificationAccess: () -> Unit,
     onOpenDrawer: () -> Unit,
     onOpenDrawerCategory: (AppCategory) -> Unit,
     onOpenControlCenter: () -> Unit,
     onOpenStudio: (StudioTab) -> Unit,
+    onOpenHomeCustomize: () -> Unit,
     onOpenAddWidget: (CustomPhotoWidget?, Int) -> Unit,
     onCreateNewHomePage: (Boolean, Int) -> Unit,
+    onDeleteHomePage: (Int) -> Unit,
     onConsumeRequestedHomeSubPage: () -> Unit,
     onHomePagesCountChanged: (Int) -> Unit,
+    onOccupiedAppPagesChanged: (Set<Int>) -> Unit = {},
+    onUpdateWidgetInline: (CustomPhotoWidget) -> Unit,
     onRemoveCustomWidget: (String) -> Unit,
+    onRemoveHostedWidget: (Int) -> Unit,
     onTriggerDoubleTap: () -> Unit,
     onTriggerSwipeDown: () -> Unit,
     onToggleHomeEditMode: (Boolean) -> Unit,
@@ -229,19 +237,24 @@ fun HomeWorkspaceScreen(
         allOrderedHomeItems,
         availablePagerHeightDp,
         showDefaultBanner,
-        uiState.isHomeEditMode
+        uiState.isHomeEditMode,
+        uiState.transientBlankPageIndex
     ) {
         HomeLayoutPacker.packHomePages(
             config = config,
             allOrderedItems = allOrderedHomeItems,
             availableHeightDp = availablePagerHeightDp,
             showDefaultLauncherBanner = showDefaultBanner,
-            isEditMode = uiState.isHomeEditMode
+            isEditMode = uiState.isHomeEditMode,
+            transientBlankPageIndex = uiState.transientBlankPageIndex
         )
     }
 
-    LaunchedEffect(packedHomePages.size) {
+    LaunchedEffect(packedHomePages) {
         onHomePagesCountChanged(packedHomePages.size)
+        onOccupiedAppPagesChanged(
+            packedHomePages.filter { it.items.isNotEmpty() }.map { it.pageIndex }.toSet()
+        )
     }
 
     val totalPagerCount = 1 + packedHomePages.size + 1
@@ -274,22 +287,9 @@ fun HomeWorkspaceScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = statusTop + 4.dp, bottom = navBottom + 8.dp),
+                .padding(top = statusTop + 6.dp, bottom = navBottom + 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Only centered Dynamic Island (no duplicate status time/battery bar below real OS bar)
-            TopStatusAndIslandBar(
-                uiState = uiState,
-                onToggleIsland = onToggleIsland,
-                onSelectFocus = onSelectFocus,
-                onToggleTimer = onToggleTimer,
-                onResetTimer = onResetTimer,
-                onToggleMedia = onToggleMedia,
-                onSkipMedia = onSkipMedia,
-                onPreviousMedia = onPreviousMedia,
-                onOpenNotificationAccess = onOpenNotificationAccess,
-                onOpenStudio = { onOpenStudio(StudioTab.PRESETS) }
-            )
 
             BoxWithConstraints(
                 modifier = Modifier
@@ -336,8 +336,8 @@ fun HomeWorkspaceScreen(
                                 val homeContent = packedHomePages[page - 1]
                                 MainHomePage(
                                     uiState = uiState,
+                                    appWidgetHost = appWidgetHost,
                                     pageContent = homeContent,
-                                    totalHomePages = packedHomePages.size,
                                     containerWidthPx = containerWidthPx,
                                     onLaunchApp = onLaunchApp,
                                     onLongPressApp = onLongPressApp,
@@ -346,11 +346,18 @@ fun HomeWorkspaceScreen(
                                     onOpenDrawer = onOpenDrawer,
                                     onOpenControlCenter = onOpenControlCenter,
                                     onOpenStudio = { tab -> onOpenStudio(tab) },
+                                    onOpenHomeCustomize = onOpenHomeCustomize,
                                     onOpenAddWidget = { existing -> onOpenAddWidget(existing, homeContent.pageIndex) },
                                     onCreateNewWidgetPage = {
                                         onCreateNewHomePage(true, packedHomePages.size)
                                     },
+                                    onDeleteHomePage = { onDeleteHomePage(homeContent.pageIndex) },
+                                    onUpdateWidgetInline = onUpdateWidgetInline,
                                     onRemoveCustomWidget = onRemoveCustomWidget,
+                                    onRemoveHostedWidget = onRemoveHostedWidget,
+                                    onToggleMedia = onToggleMedia,
+                                    onSkipMedia = onSkipMedia,
+                                    onPreviousMedia = onPreviousMedia,
                                     onTriggerDoubleTap = onTriggerDoubleTap,
                                     onTriggerSwipeDown = onTriggerSwipeDown,
                                     onToggleEditMode = onToggleHomeEditMode,
@@ -423,12 +430,13 @@ fun HomeWorkspaceScreen(
                     }
                 }
 
-                // Floating Liquid Glass Dock (iOS 26 style with 2x2 App Library folder tile!)
+                // Floating Liquid Glass Dock (iOS 26 style with customizable count & 2x2 App Library folder tile)
                 if (config.showDock) {
+                    val dockLimit = config.dockIconCount.coerceIn(3, 5)
                     val dockApps = config.dockPackages
                         .filter { it !in config.hiddenPackages }
                         .mapNotNull { appMap[it] }
-                        .take(4)
+                        .take(dockLimit)
 
                     val dockContent: @Composable () -> Unit = {
                         Row(
@@ -450,18 +458,19 @@ fun HomeWorkspaceScreen(
                                 )
                             }
 
-                            // Signature iOS 26 Dock 2x2 App Library Mini-Folder
-                            DockAppLibraryTile(
-                                config = config,
-                                onClick = { scope.launch { pagerState.animateScrollToPage(totalPagerCount - 1) } },
-                                onLongClick = onOpenDrawer
-                            )
+                            if (config.showDockLibraryTile) {
+                                DockAppLibraryTile(
+                                    config = config,
+                                    onClick = { scope.launch { pagerState.animateScrollToPage(totalPagerCount - 1) } },
+                                    onLongClick = onOpenDrawer
+                                )
+                            }
                         }
                     }
 
                     if (config.dockFloatingGlass) {
                         LiquidGlassSurface(
-                            shape = RoundedCornerShape(30.dp),
+                            shape = RoundedCornerShape(config.glassCornerRadiusDp.coerceIn(16f, 36f).dp),
                             glassIntensity = config.glassIntensity,
                             specularBorders = config.specularBorders,
                             blendPreset = config.blendPreset,
@@ -504,8 +513,8 @@ private fun DockAppLibraryTile(
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    val shape = resolveIconShape(config.iconShape)
-    val iconSize = config.iconSize.sizeDp.dp
+    val shape = resolveIconShape(config.iconShape, config.iconCornerRadiusFraction)
+    val iconSize = config.iconCustomSizeDp.coerceIn(44f, 64f).dp
     Box(
         modifier = Modifier
             .padding(vertical = 5.dp, horizontal = 4.dp)
@@ -545,50 +554,10 @@ private fun MiniFolderDot(color: Color) {
 }
 
 @Composable
-private fun TopStatusAndIslandBar(
-    uiState: LauncherUiState,
-    onToggleIsland: () -> Unit,
-    onSelectFocus: (FocusMode) -> Unit,
-    onToggleTimer: () -> Unit,
-    onResetTimer: () -> Unit,
-    onToggleMedia: () -> Unit,
-    onSkipMedia: () -> Unit,
-    onPreviousMedia: () -> Unit,
-    onOpenNotificationAccess: () -> Unit,
-    onOpenStudio: () -> Unit
-) {
-    if (!uiState.config.showDynamicIsland) return
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 2.dp),
-        contentAlignment = Alignment.TopCenter
-    ) {
-        DynamicIslandPill(
-            config = uiState.config,
-            telemetry = uiState.telemetry,
-            liveActivity = uiState.liveActivity,
-            timerState = uiState.timerState,
-            isExpanded = uiState.isIslandExpanded,
-            onToggleExpand = onToggleIsland,
-            onSelectFocus = onSelectFocus,
-            onToggleTimer = onToggleTimer,
-            onResetTimer = onResetTimer,
-            onToggleMedia = onToggleMedia,
-            onSkipMedia = onSkipMedia,
-            onPreviousMedia = onPreviousMedia,
-            onOpenNotificationAccess = onOpenNotificationAccess,
-            onOpenStudio = onOpenStudio
-        )
-    }
-}
-
-@Composable
 private fun MainHomePage(
     uiState: LauncherUiState,
+    appWidgetHost: AppWidgetHost?,
     pageContent: HomePageContent,
-    totalHomePages: Int,
     containerWidthPx: Float,
     onLaunchApp: (AppEntry) -> Unit,
     onLongPressApp: (AppEntry) -> Unit,
@@ -597,9 +566,16 @@ private fun MainHomePage(
     onOpenDrawer: () -> Unit,
     onOpenControlCenter: () -> Unit,
     onOpenStudio: (StudioTab) -> Unit,
+    onOpenHomeCustomize: () -> Unit,
     onOpenAddWidget: (CustomPhotoWidget?) -> Unit,
     onCreateNewWidgetPage: () -> Unit,
+    onDeleteHomePage: () -> Unit,
+    onUpdateWidgetInline: (CustomPhotoWidget) -> Unit,
     onRemoveCustomWidget: (String) -> Unit,
+    onRemoveHostedWidget: (Int) -> Unit,
+    onToggleMedia: () -> Unit,
+    onSkipMedia: () -> Unit,
+    onPreviousMedia: () -> Unit,
     onTriggerDoubleTap: () -> Unit,
     onTriggerSwipeDown: () -> Unit,
     onToggleEditMode: (Boolean) -> Unit,
@@ -625,6 +601,11 @@ private fun MainHomePage(
 
     var accumulatedVerticalDrag by remember { mutableFloatStateOf(0f) }
     var dragStartX by remember { mutableFloatStateOf(0f) }
+
+    val isCurrentPageEmpty = pageContent.pageIndex > 0 &&
+        pageContent.widgets.isEmpty() &&
+        pageContent.hostedWidgets.isEmpty() &&
+        pageContent.items.isEmpty()
 
     Column(
         modifier = Modifier
@@ -666,7 +647,6 @@ private fun MainHomePage(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (pageContent.showClockAndWidgets) {
-            // Hero Clock
             val clockFont = when (config.clockStyle) {
                 ClockStyle.RENAISSANCE_ITALIC -> CormorantGaramondFamily
                 ClockStyle.EDITORIAL_SERIF -> PlayfairDisplayFamily
@@ -677,61 +657,76 @@ private fun MainHomePage(
                 ClockStyle.RENAISSANCE_ITALIC, ClockStyle.EDITORIAL_SERIF, ClockStyle.BOLD_EXPRESSIVE -> FontWeight.Bold
                 ClockStyle.MODERN_GEOMETRIC -> FontWeight.SemiBold
             }
+            val clockBrush = when (config.clockColorStyle) {
+                ClockColorStyle.GRADIENT_ACCENT -> Brush.verticalGradient(
+                    colors = listOf(Color.White, Color.White.copy(alpha = 0.94f), MaterialTheme.colorScheme.primary)
+                )
+                ClockColorStyle.PURE_WHITE -> Brush.verticalGradient(colors = listOf(Color.White, Color.White))
+                ClockColorStyle.LIQUID_GLASS -> Brush.verticalGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.90f), Color.White.copy(alpha = 0.45f))
+                )
+                ClockColorStyle.VINTAGE_GOLD -> Brush.verticalGradient(
+                    colors = listOf(Color(0xFFF6E6C9), Color(0xFFD4A85E))
+                )
+                ClockColorStyle.CUSTOM_TINT -> Brush.verticalGradient(
+                    colors = listOf(
+                        config.customAccentColor?.let { Color(it) } ?: MaterialTheme.colorScheme.primary,
+                        MaterialTheme.colorScheme.secondary
+                    )
+                )
+            }
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
-                    text = timeFmt.format(now),
-                    style = TextStyle(
-                        fontFamily = clockFont,
-                        fontWeight = clockWeight,
-                        fontStyle = if (config.clockStyle == ClockStyle.RENAISSANCE_ITALIC) FontStyle.Italic else FontStyle.Normal,
-                        fontSize = 64.sp,
-                        letterSpacing = (-2).sp,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White,
-                                Color.White.copy(alpha = 0.94f),
-                                MaterialTheme.colorScheme.primary
+                if (config.showHomeClock) {
+                    Text(
+                        text = timeFmt.format(now),
+                        style = TextStyle(
+                            fontFamily = clockFont,
+                            fontWeight = clockWeight,
+                            fontStyle = if (config.clockStyle == ClockStyle.RENAISSANCE_ITALIC) FontStyle.Italic else FontStyle.Normal,
+                            fontSize = config.homeClockSizeSp.coerceIn(36f, 86f).sp,
+                            letterSpacing = (-2).sp,
+                            brush = clockBrush,
+                            shadow = Shadow(
+                                color = Color.Black.copy(alpha = 0.28f),
+                                offset = Offset(0f, 6f),
+                                blurRadius = 18f
                             )
                         ),
-                        shadow = Shadow(
-                            color = Color.Black.copy(alpha = 0.28f),
-                            offset = Offset(0f, 6f),
-                            blurRadius = 18f
-                        )
-                    ),
-                    modifier = Modifier
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { onOpenStudio(StudioTab.CLOCK_ISLAND) }
-                        .testTag("home_hero_clock")
-                )
+                        modifier = Modifier
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { onOpenStudio(StudioTab.CLOCK_LOCK) }
+                            .testTag("home_hero_clock")
+                    )
+                }
 
-                Spacer(modifier = Modifier.height(2.dp))
-
-                LiquidGlassSurface(
-                    shape = CircleShape,
-                    glassIntensity = config.glassIntensity,
-                    specularBorders = config.specularBorders,
-                    blendPreset = config.blendPreset,
-                    modifier = Modifier
-                        .clickable { onJumpToGlance() }
-                        .testTag("home_at_a_glance_pill")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 15.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                if (config.showAtAGlancePill) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    LiquidGlassSurface(
+                        shape = CircleShape,
+                        glassIntensity = config.glassIntensity,
+                        specularBorders = config.specularBorders,
+                        blendPreset = config.blendPreset,
+                        modifier = Modifier
+                            .clickable { onJumpToGlance() }
+                            .testTag("home_at_a_glance_pill")
                     ) {
-                        Text(dateFmt.format(now), style = MaterialTheme.typography.labelLarge, color = Color.White)
-                        Text("•", color = Color.White.copy(alpha = 0.5f))
-                        Text("${uiState.telemetry.batteryPercent}%", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                        Text("•", color = Color.White.copy(alpha = 0.5f))
-                        Text(config.activeFocusMode.title, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.85f))
+                        Row(
+                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                        ) {
+                            Text(dateFmt.format(now), style = MaterialTheme.typography.labelLarge, color = Color.White)
+                            Text("•", color = Color.White.copy(alpha = 0.5f))
+                            Text("${uiState.telemetry.batteryPercent}%", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            Text("•", color = Color.White.copy(alpha = 0.5f))
+                            Text(config.activeFocusMode.title, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.85f))
+                        }
                     }
                 }
 
@@ -784,7 +779,7 @@ private fun MainHomePage(
             }
         }
 
-        // Home Edit Mode Floating Pill (+ Widget, + New Page, Wallpaper, Done)
+        // Home Edit Mode Floating Pill (+ Widget, Customize, + Page, Wall, Remove Empty Page, Done)
         AnimatedVisibility(
             visible = uiState.isHomeEditMode,
             enter = fadeIn(),
@@ -797,7 +792,9 @@ private fun MainHomePage(
                 blendPreset = config.blendPreset
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -814,6 +811,21 @@ private fun MainHomePage(
                         ) {
                             Icon(Icons.Rounded.AddPhotoAlternate, "Add Widget", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
                             Text("+ Widget", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                    Surface(
+                        onClick = onOpenHomeCustomize,
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = 0.14f),
+                        modifier = Modifier.testTag("home_edit_customize")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Rounded.Palette, "Customize Home", tint = Color.White, modifier = Modifier.size(15.dp))
+                            Text("Customize", style = MaterialTheme.typography.labelMedium, color = Color.White)
                         }
                     }
                     Surface(
@@ -846,6 +858,23 @@ private fun MainHomePage(
                             Text("Wall", style = MaterialTheme.typography.labelMedium, color = Color.White)
                         }
                     }
+                    if (isCurrentPageEmpty) {
+                        Surface(
+                            onClick = onDeleteHomePage,
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier.testTag("home_edit_delete_page")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Rounded.DeleteOutline, "Delete Page", tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(15.dp))
+                                Text("Del Page", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onErrorContainer)
+                            }
+                        }
+                    }
                     Surface(
                         onClick = { onToggleEditMode(false) },
                         shape = CircleShape,
@@ -876,7 +905,7 @@ private fun MainHomePage(
             )
         }
 
-        // Custom Photo Widgets assigned to this specific Home page
+        // Custom Interactive & Photo Widgets assigned to this Home page
         if (pageContent.widgets.isNotEmpty()) {
             val cols = config.gridColumns.coerceAtLeast(1)
             val rows = remember(pageContent.widgets, cols) {
@@ -915,14 +944,18 @@ private fun MainHomePage(
                                 WidgetSizeSpan.COMPACT_1X1 -> (cols / 2).coerceAtLeast(1).toFloat()
                                 WidgetSizeSpan.WIDE_2X1, WidgetSizeSpan.FEATURED_2X2 -> cols.toFloat()
                             }
-                            val h = when (widget.sizeSpan) {
-                                WidgetSizeSpan.COMPACT_1X1 -> 148.dp
-                                WidgetSizeSpan.WIDE_2X1 -> 126.dp
-                                WidgetSizeSpan.FEATURED_2X2 -> 212.dp
-                            }
+                            val h = HomeLayoutPacker.widgetHeightDp(widget).dp
                             CustomPhotoWidgetCard(
                                 widget = widget,
                                 isEditMode = uiState.isHomeEditMode,
+                                config = config,
+                                telemetry = uiState.telemetry,
+                                liveActivity = uiState.liveActivity,
+                                timerState = uiState.timerState,
+                                onUpdateWidgetInline = onUpdateWidgetInline,
+                                onToggleMediaPlay = onToggleMedia,
+                                onSkipNext = onSkipMedia,
+                                onSkipPrevious = onPreviousMedia,
                                 onClick = { onOpenAddWidget(widget) },
                                 onRemove = { onRemoveCustomWidget(widget.id) },
                                 modifier = Modifier
@@ -938,11 +971,70 @@ private fun MainHomePage(
             }
         }
 
-        // Empty dedicated new widget page invitation card
-        if (pageContent.pageIndex > 0 && pageContent.widgets.isEmpty() && pageContent.items.isEmpty()) {
+        // Hosted Installed Android App Widgets (Google Calendar, Spotify, etc.)
+        if (pageContent.hostedWidgets.isNotEmpty()) {
+            val cols = config.gridColumns.coerceAtLeast(1)
+            val rows = remember(pageContent.hostedWidgets, cols) {
+                val packed = mutableListOf<List<HostedAppWidget>>()
+                var current = mutableListOf<HostedAppWidget>()
+                var used = 0
+                for (w in pageContent.hostedWidgets) {
+                    val span = when (w.sizeSpan) {
+                        WidgetSizeSpan.COMPACT_1X1 -> (cols / 2).coerceAtLeast(1)
+                        WidgetSizeSpan.WIDE_2X1, WidgetSizeSpan.FEATURED_2X2 -> cols
+                    }
+                    if (used > 0 && used + span > cols) {
+                        packed.add(current)
+                        current = mutableListOf()
+                        used = 0
+                    }
+                    current.add(w)
+                    used += span
+                    if (used >= cols) {
+                        packed.add(current)
+                        current = mutableListOf()
+                        used = 0
+                    }
+                }
+                if (current.isNotEmpty()) packed.add(current)
+                packed
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                rows.forEach { rowWidgets ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        rowWidgets.forEach { hosted ->
+                            val span = when (hosted.sizeSpan) {
+                                WidgetSizeSpan.COMPACT_1X1 -> (cols / 2).coerceAtLeast(1).toFloat()
+                                WidgetSizeSpan.WIDE_2X1, WidgetSizeSpan.FEATURED_2X2 -> cols.toFloat()
+                            }
+                            val h = HomeLayoutPacker.hostedWidgetHeightDp(hosted).dp
+                            HostedAppWidgetCard(
+                                hosted = hosted,
+                                appWidgetHost = appWidgetHost,
+                                config = config,
+                                isEditMode = uiState.isHomeEditMode,
+                                onRemove = { onRemoveHostedWidget(hosted.appWidgetId) },
+                                modifier = Modifier
+                                    .weight(span)
+                                    .height(h)
+                            )
+                        }
+                        if (rowWidgets.size == 1 && rowWidgets.first().sizeSpan == WidgetSizeSpan.COMPACT_1X1) {
+                            Spacer(modifier = Modifier.weight((cols - (cols / 2).coerceAtLeast(1)).coerceAtLeast(1).toFloat()))
+                        }
+                    }
+                }
+            }
+        }
+
+        // Empty dedicated new widget page invitation card (with direct Delete Empty Page button)
+        if (isCurrentPageEmpty) {
             Spacer(modifier = Modifier.height(24.dp))
             LiquidGlassSurface(
-                shape = RoundedCornerShape(28.dp),
+                shape = RoundedCornerShape(config.glassCornerRadiusDp.coerceIn(16f, 32f).dp),
                 glassIntensity = config.glassIntensity,
                 specularBorders = true,
                 blendPreset = config.blendPreset,
@@ -963,10 +1055,18 @@ private fun MainHomePage(
                         color = Color.White
                     )
                     Text(
-                        text = "Tap to add a custom photo or gallery widget to this page",
+                        text = "Tap to add Calendar, Weather, Notes, Photos, or Android widgets. Empty pages are removed automatically.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color.White.copy(alpha = 0.72f)
                     )
+                    FilledTonalButton(
+                        onClick = onDeleteHomePage,
+                        modifier = Modifier.testTag("home_empty_page_remove_button")
+                    ) {
+                        Icon(Icons.Rounded.DeleteOutline, null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text("Remove Empty Page")
+                    }
                 }
             }
         }

@@ -70,13 +70,15 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `dynamic island and media controls toggle state`() {
+  fun `home customize sheet and media controls toggle state`() {
     val app = ApplicationProvider.getApplicationContext<Application>()
     val vm = LauncherViewModel(app)
 
-    assertFalse(vm.uiState.value.isIslandExpanded)
-    vm.toggleIslandExpanded()
-    assertTrue(vm.uiState.value.isIslandExpanded)
+    assertFalse(vm.uiState.value.showHomeCustomizeSheet)
+    vm.openHomeCustomizeSheet()
+    assertTrue(vm.uiState.value.showHomeCustomizeSheet)
+    vm.dismissHomeCustomizeSheet()
+    assertFalse(vm.uiState.value.showHomeCustomizeSheet)
 
     vm.toggleMediaPlay()
     assertTrue(vm.uiState.value.timerState.mediaPlaying)

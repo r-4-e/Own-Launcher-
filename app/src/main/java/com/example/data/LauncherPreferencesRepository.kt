@@ -14,6 +14,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AccentTheme
 import com.example.model.AestheticThemePack
 import com.example.model.CalendarWidgetStyle
+import com.example.model.ClockColorStyle
 import com.example.model.ClockStyle
 import com.example.model.CuratedArtwork
 import com.example.model.CustomPhotoWidget
@@ -22,6 +23,8 @@ import com.example.model.GestureAction
 import com.example.model.GlassTintEffect
 import com.example.model.HomeFolder
 import com.example.model.HomeWidgetPreset
+import com.example.model.HomeWidgetType
+import com.example.model.HostedAppWidget
 import com.example.model.IconShapeStyle
 import com.example.model.IconSizeOption
 import com.example.model.IconVisualStyle
@@ -30,6 +33,7 @@ import com.example.model.OsBlendPreset
 import com.example.model.PhotoWidgetFrameStyle
 import com.example.model.WallpaperPreset
 import com.example.model.WidgetSizeSpan
+import com.example.model.WidgetSurfaceStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.net.URLDecoder
@@ -48,17 +52,26 @@ class LauncherPreferencesRepository(private val context: Context) {
         val WALLPAPER_DIM = floatPreferencesKey("wallpaper_dim")
         val WALLPAPER_PARALLAX = booleanPreferencesKey("wallpaper_parallax")
         val GLASS_INTENSITY = floatPreferencesKey("glass_intensity")
+        val GLASS_CORNER_RADIUS = floatPreferencesKey("glass_corner_radius")
         val SPECULAR_BORDERS = booleanPreferencesKey("specular_borders")
         val GRID_COLUMNS = intPreferencesKey("grid_columns")
         val ICON_SHAPE = stringPreferencesKey("icon_shape")
+        val ICON_CORNER_RADIUS_FRACTION = floatPreferencesKey("icon_corner_radius_fraction")
         val ICON_VISUAL_STYLE = stringPreferencesKey("icon_visual_style")
         val ICON_SIZE = stringPreferencesKey("icon_size")
+        val ICON_CUSTOM_SIZE_DP = floatPreferencesKey("icon_custom_size_dp")
+        val ICON_TINT_STRENGTH = floatPreferencesKey("icon_tint_strength")
         val SHOW_APP_LABELS = booleanPreferencesKey("show_app_labels")
         val SHOW_DOCK = booleanPreferencesKey("show_dock")
         val DOCK_FLOATING_GLASS = booleanPreferencesKey("dock_floating_glass")
+        val DOCK_ICON_COUNT = intPreferencesKey("dock_icon_count")
+        val SHOW_DOCK_LIBRARY_TILE = booleanPreferencesKey("show_dock_library_tile")
+        val SHOW_HOME_CLOCK = booleanPreferencesKey("show_home_clock")
+        val SHOW_AT_A_GLANCE_PILL = booleanPreferencesKey("show_at_a_glance_pill")
+        val HOME_CLOCK_SIZE_SP = floatPreferencesKey("home_clock_size_sp")
         val CLOCK_STYLE = stringPreferencesKey("clock_style")
+        val CLOCK_COLOR_STYLE = stringPreferencesKey("clock_color_style")
         val USE_24_HOUR = booleanPreferencesKey("use_24_hour")
-        val SHOW_DYNAMIC_ISLAND = booleanPreferencesKey("show_dynamic_island")
         val SHOW_HOME_WIDGETS = booleanPreferencesKey("show_home_widgets")
         val HOME_WIDGET_PRESET = stringPreferencesKey("home_widget_preset")
         val PHOTO_WIDGET_FRAME = stringPreferencesKey("photo_widget_frame")
@@ -66,12 +79,15 @@ class LauncherPreferencesRepository(private val context: Context) {
         val SELECTED_ARTWORK = stringPreferencesKey("selected_artwork")
         val CUSTOM_WIDGET_PHOTO_PATH = stringPreferencesKey("custom_widget_photo_path")
         val CUSTOM_WIDGETS_LIST = stringPreferencesKey("custom_widgets_list")
+        val HOSTED_APP_WIDGETS_LIST = stringPreferencesKey("hosted_app_widgets_list")
         val DAILY_QUOTE = stringPreferencesKey("daily_quote")
         val ACCENT_THEME = stringPreferencesKey("accent_theme")
+        val CUSTOM_ACCENT_COLOR = longPreferencesKey("custom_accent_color")
         val ACTIVE_FOCUS_MODE = stringPreferencesKey("active_focus_mode")
         val SWIPE_DOWN_ACTION = stringPreferencesKey("swipe_down_action")
         val DOUBLE_TAP_ACTION = stringPreferencesKey("double_tap_action")
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
+        val JIGGLE_ON_EDIT = booleanPreferencesKey("jiggle_on_edit")
         val SCREEN_BRIGHTNESS = floatPreferencesKey("screen_brightness")
         val PINNED_HOME = stringPreferencesKey("pinned_home_ordered")
         val DOCK_PACKAGES = stringPreferencesKey("dock_packages_ordered")
@@ -122,6 +138,7 @@ class LauncherPreferencesRepository(private val context: Context) {
     }
 
     private fun decodeConfig(prefs: Preferences): LauncherConfig {
+        val iconSizeOpt = prefs[Keys.ICON_SIZE].toEnum(IconSizeOption.STANDARD)
         return LauncherConfig(
             activeThemePack = prefs[Keys.THEME_PACK].toEnum(AestheticThemePack.ORIGIN_IOS_FUSION),
             blendPreset = prefs[Keys.BLEND_PRESET].toEnum(OsBlendPreset.HYBRID_FUSION),
@@ -136,19 +153,29 @@ class LauncherPreferencesRepository(private val context: Context) {
             wallpaperDimAlpha = prefs[Keys.WALLPAPER_DIM] ?: 0.04f,
             wallpaperParallax = prefs[Keys.WALLPAPER_PARALLAX] ?: true,
             glassIntensity = prefs[Keys.GLASS_INTENSITY] ?: 0.78f,
+            glassCornerRadiusDp = (prefs[Keys.GLASS_CORNER_RADIUS] ?: 26f).coerceIn(12f, 36f),
             specularBorders = prefs[Keys.SPECULAR_BORDERS] ?: true,
             gridColumns = (prefs[Keys.GRID_COLUMNS] ?: 4).coerceIn(4, 5),
             iconShape = prefs[Keys.ICON_SHAPE].toEnum(IconShapeStyle.SQUIRCLE),
+            iconCornerRadiusFraction = (prefs[Keys.ICON_CORNER_RADIUS_FRACTION] ?: 0.28f).coerceIn(0.08f, 0.50f),
             iconVisualStyle = prefs[Keys.ICON_VISUAL_STYLE].toEnum(IconVisualStyle.RADIANT_GLASS),
-            iconSize = prefs[Keys.ICON_SIZE].toEnum(IconSizeOption.STANDARD),
+            iconSize = iconSizeOpt,
+            iconCustomSizeDp = (prefs[Keys.ICON_CUSTOM_SIZE_DP] ?: iconSizeOpt.sizeDp.toFloat()).coerceIn(44f, 72f),
+            iconTintStrength = (prefs[Keys.ICON_TINT_STRENGTH] ?: 0.72f).coerceIn(0.15f, 1f),
             showAppLabels = prefs[Keys.SHOW_APP_LABELS] ?: true,
             showDock = prefs[Keys.SHOW_DOCK] ?: true,
             dockFloatingGlass = prefs[Keys.DOCK_FLOATING_GLASS] ?: true,
+            dockIconCount = (prefs[Keys.DOCK_ICON_COUNT] ?: 4).coerceIn(3, 5),
+            showDockLibraryTile = prefs[Keys.SHOW_DOCK_LIBRARY_TILE] ?: true,
+            showHomeClock = prefs[Keys.SHOW_HOME_CLOCK] ?: true,
+            showAtAGlancePill = prefs[Keys.SHOW_AT_A_GLANCE_PILL] ?: true,
+            homeClockSizeSp = (prefs[Keys.HOME_CLOCK_SIZE_SP] ?: 64f).coerceIn(36f, 86f),
             clockStyle = prefs[Keys.CLOCK_STYLE].toEnum(ClockStyle.BOLD_EXPRESSIVE),
+            clockColorStyle = prefs[Keys.CLOCK_COLOR_STYLE].toEnum(ClockColorStyle.GRADIENT_ACCENT),
             use24HourClock = prefs[Keys.USE_24_HOUR] ?: false,
-            showDynamicIsland = prefs[Keys.SHOW_DYNAMIC_ISLAND] ?: true,
             assistiveTouchEnabled = prefs[Keys.ASSISTIVE_TOUCH_ENABLED] ?: true,
             alwaysOnOverlayEnabled = prefs[Keys.ALWAYS_ON_OVERLAY_ENABLED] ?: false,
+            jiggleOnEdit = prefs[Keys.JIGGLE_ON_EDIT] ?: true,
             showHomeWidgets = prefs[Keys.SHOW_HOME_WIDGETS] ?: true,
             homeWidgetPreset = prefs[Keys.HOME_WIDGET_PRESET].toEnum(HomeWidgetPreset.ORIGIN_ATOMIC),
             photoWidgetFrameStyle = prefs[Keys.PHOTO_WIDGET_FRAME].toEnum(PhotoWidgetFrameStyle.FROSTED_CARD),
@@ -156,9 +183,11 @@ class LauncherPreferencesRepository(private val context: Context) {
             selectedArtwork = prefs[Keys.SELECTED_ARTWORK].toEnum(CuratedArtwork.OPHELIA),
             customWidgetPhotoPath = prefs[Keys.CUSTOM_WIDGET_PHOTO_PATH]?.takeIf { it.isNotBlank() },
             customWidgets = decodeCustomWidgets(prefs[Keys.CUSTOM_WIDGETS_LIST]),
+            hostedAppWidgets = decodeHostedAppWidgets(prefs[Keys.HOSTED_APP_WIDGETS_LIST]),
             extraHomePages = (prefs[Keys.EXTRA_HOME_PAGES] ?: 0).coerceIn(0, 8),
             dailyQuote = prefs[Keys.DAILY_QUOTE] ?: "Happy Every Day — Live in your own confidence",
             accentTheme = prefs[Keys.ACCENT_THEME].toEnum(AccentTheme.AURORA_CYAN),
+            customAccentColor = prefs[Keys.CUSTOM_ACCENT_COLOR],
             autoMatchWallpaperColors = prefs[Keys.AUTO_MATCH_WALLPAPER_COLORS] ?: true,
             extractedPrimaryColor = prefs[Keys.EXTRACTED_PRIMARY_COLOR],
             extractedSecondaryColor = prefs[Keys.EXTRACTED_SECONDARY_COLOR],
@@ -196,19 +225,29 @@ class LauncherPreferencesRepository(private val context: Context) {
             prefs[Keys.WALLPAPER_DIM] = updated.wallpaperDimAlpha
             prefs[Keys.WALLPAPER_PARALLAX] = updated.wallpaperParallax
             prefs[Keys.GLASS_INTENSITY] = updated.glassIntensity
+            prefs[Keys.GLASS_CORNER_RADIUS] = updated.glassCornerRadiusDp.coerceIn(12f, 36f)
             prefs[Keys.SPECULAR_BORDERS] = updated.specularBorders
             prefs[Keys.GRID_COLUMNS] = updated.gridColumns
             prefs[Keys.ICON_SHAPE] = updated.iconShape.name
+            prefs[Keys.ICON_CORNER_RADIUS_FRACTION] = updated.iconCornerRadiusFraction.coerceIn(0.08f, 0.50f)
             prefs[Keys.ICON_VISUAL_STYLE] = updated.iconVisualStyle.name
             prefs[Keys.ICON_SIZE] = updated.iconSize.name
+            prefs[Keys.ICON_CUSTOM_SIZE_DP] = updated.iconCustomSizeDp.coerceIn(44f, 72f)
+            prefs[Keys.ICON_TINT_STRENGTH] = updated.iconTintStrength.coerceIn(0.15f, 1f)
             prefs[Keys.SHOW_APP_LABELS] = updated.showAppLabels
             prefs[Keys.SHOW_DOCK] = updated.showDock
             prefs[Keys.DOCK_FLOATING_GLASS] = updated.dockFloatingGlass
+            prefs[Keys.DOCK_ICON_COUNT] = updated.dockIconCount.coerceIn(3, 5)
+            prefs[Keys.SHOW_DOCK_LIBRARY_TILE] = updated.showDockLibraryTile
+            prefs[Keys.SHOW_HOME_CLOCK] = updated.showHomeClock
+            prefs[Keys.SHOW_AT_A_GLANCE_PILL] = updated.showAtAGlancePill
+            prefs[Keys.HOME_CLOCK_SIZE_SP] = updated.homeClockSizeSp.coerceIn(36f, 86f)
             prefs[Keys.CLOCK_STYLE] = updated.clockStyle.name
+            prefs[Keys.CLOCK_COLOR_STYLE] = updated.clockColorStyle.name
             prefs[Keys.USE_24_HOUR] = updated.use24HourClock
-            prefs[Keys.SHOW_DYNAMIC_ISLAND] = updated.showDynamicIsland
             prefs[Keys.ASSISTIVE_TOUCH_ENABLED] = updated.assistiveTouchEnabled
             prefs[Keys.ALWAYS_ON_OVERLAY_ENABLED] = updated.alwaysOnOverlayEnabled
+            prefs[Keys.JIGGLE_ON_EDIT] = updated.jiggleOnEdit
             prefs[Keys.SHOW_HOME_WIDGETS] = updated.showHomeWidgets
             prefs[Keys.HOME_WIDGET_PRESET] = updated.homeWidgetPreset.name
             prefs[Keys.PHOTO_WIDGET_FRAME] = updated.photoWidgetFrameStyle.name
@@ -216,9 +255,15 @@ class LauncherPreferencesRepository(private val context: Context) {
             prefs[Keys.SELECTED_ARTWORK] = updated.selectedArtwork.name
             prefs[Keys.CUSTOM_WIDGET_PHOTO_PATH] = updated.customWidgetPhotoPath ?: ""
             prefs[Keys.CUSTOM_WIDGETS_LIST] = encodeCustomWidgets(updated.customWidgets)
+            prefs[Keys.HOSTED_APP_WIDGETS_LIST] = encodeHostedAppWidgets(updated.hostedAppWidgets)
             prefs[Keys.EXTRA_HOME_PAGES] = updated.extraHomePages.coerceIn(0, 8)
             prefs[Keys.DAILY_QUOTE] = updated.dailyQuote
             prefs[Keys.ACCENT_THEME] = updated.accentTheme.name
+            if (updated.customAccentColor != null) {
+                prefs[Keys.CUSTOM_ACCENT_COLOR] = updated.customAccentColor
+            } else {
+                prefs.remove(Keys.CUSTOM_ACCENT_COLOR)
+            }
             prefs[Keys.AUTO_MATCH_WALLPAPER_COLORS] = updated.autoMatchWallpaperColors
             if (updated.extractedPrimaryColor != null) {
                 prefs[Keys.EXTRACTED_PRIMARY_COLOR] = updated.extractedPrimaryColor
@@ -293,7 +338,12 @@ class LauncherPreferencesRepository(private val context: Context) {
                 w.frameStyle.name,
                 w.sizeSpan.name,
                 URLEncoder.encode(w.caption, "UTF-8"),
-                w.pageIndex.toString()
+                w.pageIndex.toString(),
+                w.widgetType.name,
+                w.surfaceStyle.name,
+                URLEncoder.encode(w.customTitle, "UTF-8"),
+                URLEncoder.encode(w.customSubtitle, "UTF-8"),
+                w.accentHex?.toString() ?: ""
             ).joinToString("|")
         }
 
@@ -303,14 +353,55 @@ class LauncherPreferencesRepository(private val context: Context) {
             val parts = line.split("|")
             if (parts.size < 6) return@mapNotNull null
             runCatching {
+                val frame = parts[3].toEnum(PhotoWidgetFrameStyle.FROSTED_CARD)
+                val fallbackSurface = when (frame) {
+                    PhotoWidgetFrameStyle.FROSTED_CARD -> WidgetSurfaceStyle.CLEAR_GLASS
+                    PhotoWidgetFrameStyle.GILDED_GOLD -> WidgetSurfaceStyle.GILDED_GOLD
+                    PhotoWidgetFrameStyle.SCALLOPED_FLOWER -> WidgetSurfaceStyle.SCALLOPED_FLOWER
+                    PhotoWidgetFrameStyle.CAPSULE_PILL -> WidgetSurfaceStyle.CAPSULE_PILL
+                }
                 CustomPhotoWidget(
                     id = URLDecoder.decode(parts[0], "UTF-8"),
                     imagePath = URLDecoder.decode(parts[1], "UTF-8").takeIf { it.isNotBlank() },
                     curatedArtwork = parts[2].toEnum(CuratedArtwork.OPHELIA),
-                    frameStyle = parts[3].toEnum(PhotoWidgetFrameStyle.FROSTED_CARD),
+                    frameStyle = frame,
                     sizeSpan = parts[4].toEnum(WidgetSizeSpan.COMPACT_1X1),
                     caption = URLDecoder.decode(parts[5], "UTF-8"),
-                    pageIndex = parts.getOrNull(6)?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                    pageIndex = parts.getOrNull(6)?.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                    widgetType = parts.getOrNull(7).toEnum(HomeWidgetType.PHOTO),
+                    surfaceStyle = parts.getOrNull(8).toEnum(fallbackSurface),
+                    customTitle = parts.getOrNull(9)?.let { URLDecoder.decode(it, "UTF-8") }.orEmpty(),
+                    customSubtitle = parts.getOrNull(10)?.let { URLDecoder.decode(it, "UTF-8") }.orEmpty(),
+                    accentHex = parts.getOrNull(11)?.toLongOrNull()
+                )
+            }.getOrNull()
+        }
+    }
+
+    private fun encodeHostedAppWidgets(list: List<HostedAppWidget>): String =
+        list.joinToString("\n") { w ->
+            listOf(
+                w.appWidgetId.toString(),
+                URLEncoder.encode(w.providerPackage, "UTF-8"),
+                URLEncoder.encode(w.label, "UTF-8"),
+                w.sizeSpan.name,
+                w.pageIndex.toString()
+            ).joinToString("|")
+        }
+
+    private fun decodeHostedAppWidgets(raw: String?): List<HostedAppWidget> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return raw.split("\n").mapNotNull { line ->
+            val parts = line.split("|")
+            if (parts.size < 5) return@mapNotNull null
+            runCatching {
+                val id = parts[0].toIntOrNull() ?: return@mapNotNull null
+                HostedAppWidget(
+                    appWidgetId = id,
+                    providerPackage = URLDecoder.decode(parts[1], "UTF-8"),
+                    label = URLDecoder.decode(parts[2], "UTF-8"),
+                    sizeSpan = parts[3].toEnum(WidgetSizeSpan.WIDE_2X1),
+                    pageIndex = parts[4].toIntOrNull()?.coerceAtLeast(0) ?: 0
                 )
             }.getOrNull()
         }

@@ -23,7 +23,9 @@ import com.example.model.FocusMode
 import com.example.model.GestureAction
 import com.example.model.GlassTintEffect
 import com.example.model.HomeFolder
+import com.example.model.HomeLayoutPacker
 import com.example.model.HomeWidgetPreset
+import com.example.model.HostedAppWidget
 import com.example.model.IconShapeStyle
 import com.example.model.IconSizeOption
 import com.example.model.IconVisualStyle
@@ -52,6 +54,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private var timerJob: Job? = null
     private var bannerJob: Job? = null
+    private var lastKnownAppPages: Set<Int> = setOf(0)
 
     init {
         viewModelScope.launch {
@@ -235,7 +238,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 showControlCenter = false,
                 showSpotlight = false,
                 showCustomizationStudio = false,
-                isIslandExpanded = false
+                showHomeCustomizeSheet = false
             )
         }
     }
@@ -421,12 +424,24 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun toggleIslandExpanded() {
-        _uiState.update { it.copy(isIslandExpanded = !it.isIslandExpanded) }
+    fun updateOccupiedAppPages(appPages: Set<Int>) {
+        lastKnownAppPages = appPages + 0
     }
 
-    fun collapseIsland() {
-        _uiState.update { it.copy(isIslandExpanded = false) }
+    fun openHomeCustomizeSheet() {
+        _uiState.update {
+            it.copy(
+                showHomeCustomizeSheet = true,
+                showCustomizationStudio = false,
+                showControlCenter = false,
+                showSpotlight = false,
+                showAppDrawer = false
+            )
+        }
+    }
+
+    fun dismissHomeCustomizeSheet() {
+        _uiState.update { it.copy(showHomeCustomizeSheet = false) }
     }
 
     fun openAppDrawer() {
@@ -436,7 +451,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 showControlCenter = false,
                 showSpotlight = false,
                 showCustomizationStudio = false,
-                isIslandExpanded = false
+                showHomeCustomizeSheet = false
             )
         }
     }
@@ -449,7 +464,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 showAppDrawer = false,
                 showSpotlight = false,
                 showCustomizationStudio = false,
-                isIslandExpanded = false
+                showHomeCustomizeSheet = false
             )
         }
     }
@@ -461,7 +476,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 showAppDrawer = false,
                 showControlCenter = false,
                 showCustomizationStudio = false,
-                isIslandExpanded = false,
+                showHomeCustomizeSheet = false,
                 searchQuery = ""
             )
         }
@@ -475,7 +490,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 showAppDrawer = false,
                 showControlCenter = false,
                 showSpotlight = false,
-                isIslandExpanded = false,
+                showHomeCustomizeSheet = false,
                 isHomeEditMode = false
             )
         }
@@ -493,7 +508,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 showControlCenter = false,
                 showSpotlight = false,
                 showCustomizationStudio = false,
-                isIslandExpanded = false
+                showHomeCustomizeSheet = false
             )
         }
     }
@@ -521,30 +536,52 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun createNewHomePage(openAddWidgetAfter: Boolean = false, currentTotalHomePages: Int = 1) {
-        viewModelScope.launch {
-            val nextPageIndex = maxOf(
-                currentTotalHomePages,
-                1 + _uiState.value.config.extraHomePages
+        val nextPageIndex = currentTotalHomePages.coerceIn(1, 15)
+        _uiState.update {
+            it.copy(
+                transientBlankPageIndex = nextPageIndex,
+                requestedHomeSubPage = nextPageIndex,
+                showCustomizationStudio = false,
+                showHomeCustomizeSheet = false,
+                showControlCenter = false,
+                showSpotlight = false
             )
+        }
+        if (openAddWidgetAfter) {
+            openAddWidgetDialog(existing = null, targetPageIndex = nextPageIndex)
+        } else {
+            showBanner("Added Page ${nextPageIndex + 1} (auto-deletes if left empty)")
+        }
+    }
+
+    fun deleteHomePage(pageIndex: Int) {
+        if (pageIndex <= 0) return
+        viewModelScope.launch {
             prefsRepo.updateConfig { cfg ->
-                val neededExtra = nextPageIndex
+                val nextCustom = cfg.customWidgets
+                    .filterNot { it.pageIndex == pageIndex }
+                    .map { w -> if (w.pageIndex > pageIndex) w.copy(pageIndex = w.pageIndex - 1) else w }
+                val nextHosted = cfg.hostedAppWidgets
+                    .filterNot { it.pageIndex == pageIndex }
+                    .map { h -> if (h.pageIndex > pageIndex) h.copy(pageIndex = h.pageIndex - 1) else h }
+                val (compactedCustom, compactedHosted) = HomeLayoutPacker.compactEmptyWidgetPages(
+                    nextCustom,
+                    nextHosted,
+                    protectedPages = lastKnownAppPages
+                )
                 cfg.copy(
-                    extraHomePages = maxOf(cfg.extraHomePages, neededExtra).coerceAtMost(8)
+                    customWidgets = compactedCustom,
+                    hostedAppWidgets = compactedHosted,
+                    extraHomePages = 0
                 )
             }
             _uiState.update {
                 it.copy(
-                    requestedHomeSubPage = nextPageIndex,
-                    showCustomizationStudio = false,
-                    showControlCenter = false,
-                    showSpotlight = false
+                    transientBlankPageIndex = null,
+                    requestedHomeSubPage = (pageIndex - 1).coerceAtLeast(0)
                 )
             }
-            if (openAddWidgetAfter) {
-                openAddWidgetDialog(existing = null, targetPageIndex = nextPageIndex)
-            } else {
-                showBanner("Created Home Page ${nextPageIndex + 1}")
-            }
+            showBanner("Empty page removed")
         }
     }
 
@@ -558,12 +595,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             runCatching {
                 ctx.startActivity(SystemActivityMonitor.buildOverlayPermissionIntent(ctx))
             }
-            showBanner("Allow \"Display over other apps\" for Always-On Island")
+            showBanner("Allow \"Display over other apps\" for floating AssistiveTouch")
             return
         }
         updateConfig { it.copy(alwaysOnOverlayEnabled = enabled) }
         AetherFloatingOverlayService.sync(ctx, enabled)
-        showBanner(if (enabled) "Always-On Dynamic Island enabled" else "Always-On overlay paused")
+        showBanner(if (enabled) "Floating AssistiveTouch overlay enabled" else "Floating overlay paused")
     }
 
     fun openOverlayPermissionSettings() {
@@ -578,60 +615,115 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         runCatching {
             ctx.startActivity(SystemActivityMonitor.buildNotificationAccessIntent())
         }
-        showBanner("Enable Aether notification access for live song titles & caller ID")
+        showBanner("Enable Aether notification access for live song titles")
     }
 
     suspend fun persistWidgetImage(uri: Uri): String? =
         appsRepo.persistPickedImage(uri, "widget_img_${System.currentTimeMillis()}_")
 
-    fun saveCustomWidget(
-        existingId: String?,
-        imagePath: String?,
-        curatedArtwork: CuratedArtwork,
-        frameStyle: PhotoWidgetFrameStyle,
-        sizeSpan: WidgetSizeSpan,
-        caption: String,
-        pageIndex: Int = _uiState.value.pendingWidgetPageIndex
-    ) {
+    fun saveCustomWidget(widget: CustomPhotoWidget) {
         viewModelScope.launch {
-            val safePage = pageIndex.coerceAtLeast(0)
+            val safePage = widget.pageIndex.coerceAtLeast(0)
+            var isEdit = false
             prefsRepo.updateConfig { cfg ->
                 val list = cfg.customWidgets.toMutableList()
-                val updatedWidget = CustomPhotoWidget(
-                    id = existingId ?: java.util.UUID.randomUUID().toString(),
-                    imagePath = imagePath,
-                    curatedArtwork = curatedArtwork,
-                    frameStyle = frameStyle,
-                    sizeSpan = sizeSpan,
-                    caption = caption.trim(),
-                    pageIndex = safePage
-                )
-                val idx = list.indexOfFirst { it.id == existingId }
-                if (idx >= 0) list[idx] = updatedWidget else list.add(updatedWidget)
+                val idx = list.indexOfFirst { it.id == widget.id }
+                isEdit = idx >= 0
+                val normalized = widget.copy(pageIndex = safePage)
+                if (idx >= 0) list[idx] = normalized else list.add(normalized)
                 cfg.copy(
                     customWidgets = list,
                     showHomeWidgets = true,
-                    extraHomePages = maxOf(cfg.extraHomePages, safePage)
+                    extraHomePages = 0
                 )
             }
             _uiState.update {
                 it.copy(
                     showAddWidgetDialog = false,
                     editingWidget = null,
+                    transientBlankPageIndex = null,
                     requestedHomeSubPage = safePage
                 )
             }
-            showBanner(if (existingId != null) "Widget updated" else "Added widget to Page ${safePage + 1}")
+            showBanner(if (isEdit) "Widget updated" else "Added ${widget.widgetType.title} to Page ${safePage + 1}")
+        }
+    }
+
+    fun updateWidgetInline(widget: CustomPhotoWidget) {
+        viewModelScope.launch {
+            prefsRepo.updateConfig { cfg ->
+                cfg.copy(
+                    customWidgets = cfg.customWidgets.map { if (it.id == widget.id) widget else it }
+                )
+            }
         }
     }
 
     fun removeCustomWidget(widgetId: String) {
         viewModelScope.launch {
             prefsRepo.updateConfig { cfg ->
-                cfg.copy(customWidgets = cfg.customWidgets.filterNot { it.id == widgetId })
+                val remaining = cfg.customWidgets.filterNot { it.id == widgetId }
+                val (compactedCustom, compactedHosted) = HomeLayoutPacker.compactEmptyWidgetPages(
+                    remaining,
+                    cfg.hostedAppWidgets,
+                    protectedPages = lastKnownAppPages
+                )
+                cfg.copy(
+                    customWidgets = compactedCustom,
+                    hostedAppWidgets = compactedHosted,
+                    extraHomePages = 0
+                )
             }
-            _uiState.update { it.copy(showAddWidgetDialog = false, editingWidget = null) }
+            _uiState.update {
+                it.copy(
+                    showAddWidgetDialog = false,
+                    editingWidget = null,
+                    transientBlankPageIndex = null
+                )
+            }
             showBanner("Widget removed")
+        }
+    }
+
+    fun addHostedAppWidget(hosted: HostedAppWidget) {
+        viewModelScope.launch {
+            val safePage = hosted.pageIndex.coerceAtLeast(0)
+            prefsRepo.updateConfig { cfg ->
+                val list = cfg.hostedAppWidgets.filterNot { it.appWidgetId == hosted.appWidgetId } + hosted.copy(pageIndex = safePage)
+                cfg.copy(
+                    hostedAppWidgets = list,
+                    showHomeWidgets = true,
+                    extraHomePages = 0
+                )
+            }
+            _uiState.update {
+                it.copy(
+                    showAddWidgetDialog = false,
+                    editingWidget = null,
+                    transientBlankPageIndex = null,
+                    requestedHomeSubPage = safePage
+                )
+            }
+            showBanner("Added ${hosted.label} to Page ${safePage + 1}")
+        }
+    }
+
+    fun removeHostedAppWidget(appWidgetId: Int) {
+        viewModelScope.launch {
+            prefsRepo.updateConfig { cfg ->
+                val remaining = cfg.hostedAppWidgets.filterNot { it.appWidgetId == appWidgetId }
+                val (compactedCustom, compactedHosted) = HomeLayoutPacker.compactEmptyWidgetPages(
+                    cfg.customWidgets,
+                    remaining,
+                    protectedPages = lastKnownAppPages
+                )
+                cfg.copy(
+                    customWidgets = compactedCustom,
+                    hostedAppWidgets = compactedHosted,
+                    extraHomePages = 0
+                )
+            }
+            showBanner("System widget removed")
         }
     }
 
@@ -660,10 +752,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 showControlCenter = false,
                 showSpotlight = false,
                 showCustomizationStudio = false,
+                showHomeCustomizeSheet = false,
                 showAddWidgetDialog = false,
                 editingWidget = null,
                 expandedFolder = null,
-                isIslandExpanded = false,
                 contextMenuApp = null,
                 renameTargetApp = null,
                 searchQuery = ""
@@ -672,7 +764,29 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setHomeEditMode(enabled: Boolean) {
-        _uiState.update { it.copy(isHomeEditMode = enabled) }
+        _uiState.update {
+            it.copy(
+                isHomeEditMode = enabled,
+                showHomeCustomizeSheet = if (!enabled) false else it.showHomeCustomizeSheet,
+                transientBlankPageIndex = if (!enabled) null else it.transientBlankPageIndex
+            )
+        }
+        if (!enabled) {
+            viewModelScope.launch {
+                prefsRepo.updateConfig { cfg ->
+                    val (compactedCustom, compactedHosted) = HomeLayoutPacker.compactEmptyWidgetPages(
+                        cfg.customWidgets,
+                        cfg.hostedAppWidgets,
+                        protectedPages = lastKnownAppPages
+                    )
+                    cfg.copy(
+                        customWidgets = compactedCustom,
+                        hostedAppWidgets = compactedHosted,
+                        extraHomePages = 0
+                    )
+                }
+            }
+        }
     }
 
     fun updateSearchQuery(query: String) {
@@ -867,8 +981,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         clockStyle = ClockStyle.EDITORIAL_SERIF,
                         glassIntensity = 0.80f,
                         specularBorders = true,
-                        dockFloatingGlass = true,
-                        showDynamicIsland = true
+                        dockFloatingGlass = true
                     )
                     OsBlendPreset.MATERIAL_EXPRESSIVE -> cfg.copy(
                         blendPreset = preset,
@@ -877,8 +990,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         clockStyle = ClockStyle.BOLD_EXPRESSIVE,
                         glassIntensity = 0.56f,
                         specularBorders = true,
-                        dockFloatingGlass = false,
-                        showDynamicIsland = true
+                        dockFloatingGlass = false
                     )
                     OsBlendPreset.HYBRID_FUSION -> cfg.copy(
                         blendPreset = preset,
@@ -887,8 +999,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         clockStyle = ClockStyle.BOLD_EXPRESSIVE,
                         glassIntensity = 0.78f,
                         specularBorders = true,
-                        dockFloatingGlass = true,
-                        showDynamicIsland = true
+                        dockFloatingGlass = true
                     )
                 }
             }
@@ -1030,11 +1141,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun toggleDockApp(app: AppEntry) {
         viewModelScope.launch {
             prefsRepo.updateConfig { cfg ->
+                val maxDock = cfg.dockIconCount.coerceIn(3, 5)
                 val list = cfg.dockPackages.toMutableList()
                 if (app.packageName in list) {
                     list.remove(app.packageName)
                 } else {
-                    if (list.size >= 5) list.removeAt(list.lastIndex)
+                    while (list.size >= maxDock) list.removeAt(list.lastIndex)
                     list.add(app.packageName)
                 }
                 cfg.copy(dockPackages = list)
