@@ -9,6 +9,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.R
 import com.example.data.InstalledAppsRepository
 import com.example.data.LauncherPreferencesRepository
+import com.example.data.SystemActivityMonitor
+import com.example.service.AetherFloatingOverlayService
 import com.example.model.AccentTheme
 import com.example.model.AestheticThemePack
 import com.example.model.AppCategory
@@ -56,9 +58,33 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             prefsRepo.migrateToOrionFusionIfNeeded()
         }
         observeConfig()
+        observeLiveActivity()
         refreshApps()
         refreshDefaultLauncherStatus()
         startTelemetryPolling()
+    }
+
+    private fun observeLiveActivity() {
+        viewModelScope.launch {
+            SystemActivityMonitor.activity.collect { act ->
+                _uiState.update { it.copy(liveActivity = act) }
+            }
+        }
+        viewModelScope.launch {
+            while (true) {
+                runCatching {
+                    SystemActivityMonitor.pollDeviceAudioAndCallState(getApplication())
+                }
+                delay(1500L)
+            }
+        }
+    }
+
+    fun refreshLiveActivityNow() {
+        runCatching {
+            SystemActivityMonitor.pollDeviceAudioAndCallState(getApplication())
+            AetherFloatingOverlayService.sync(getApplication(), _uiState.value.config.alwaysOnOverlayEnabled)
+        }
     }
 
     private fun observeConfig() {
@@ -71,6 +97,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     }
                     state.copy(config = config, allApps = updatedApps)
                 }
+                AetherFloatingOverlayService.sync(getApplication(), config.alwaysOnOverlayEnabled)
                 if (!didInitialExtract && config.autoMatchWallpaperColors && config.extractedPrimaryColor == null) {
                     didInitialExtract = true
                     refreshWallpaperPalette(config)
@@ -475,11 +502,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(showLockScreen = false) }
     }
 
-    fun openAddWidgetDialog(existing: CustomPhotoWidget? = null) {
+    fun openAddWidgetDialog(existing: CustomPhotoWidget? = null, targetPageIndex: Int = 0) {
+        val resolvedPage = existing?.pageIndex ?: targetPageIndex.coerceAtLeast(0)
         _uiState.update {
             it.copy(
                 showAddWidgetDialog = true,
                 editingWidget = existing,
+                pendingWidgetPageIndex = resolvedPage,
                 showCustomizationStudio = false,
                 showControlCenter = false,
                 showSpotlight = false
@@ -491,6 +520,67 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(showAddWidgetDialog = false, editingWidget = null) }
     }
 
+    fun createNewHomePage(openAddWidgetAfter: Boolean = false, currentTotalHomePages: Int = 1) {
+        viewModelScope.launch {
+            val nextPageIndex = maxOf(
+                currentTotalHomePages,
+                1 + _uiState.value.config.extraHomePages
+            )
+            prefsRepo.updateConfig { cfg ->
+                val neededExtra = nextPageIndex
+                cfg.copy(
+                    extraHomePages = maxOf(cfg.extraHomePages, neededExtra).coerceAtMost(8)
+                )
+            }
+            _uiState.update {
+                it.copy(
+                    requestedHomeSubPage = nextPageIndex,
+                    showCustomizationStudio = false,
+                    showControlCenter = false,
+                    showSpotlight = false
+                )
+            }
+            if (openAddWidgetAfter) {
+                openAddWidgetDialog(existing = null, targetPageIndex = nextPageIndex)
+            } else {
+                showBanner("Created Home Page ${nextPageIndex + 1}")
+            }
+        }
+    }
+
+    fun consumeRequestedHomeSubPage() {
+        _uiState.update { it.copy(requestedHomeSubPage = null) }
+    }
+
+    fun setAlwaysOnOverlay(enabled: Boolean) {
+        val ctx = getApplication<Application>()
+        if (enabled && !SystemActivityMonitor.hasOverlayPermission(ctx)) {
+            runCatching {
+                ctx.startActivity(SystemActivityMonitor.buildOverlayPermissionIntent(ctx))
+            }
+            showBanner("Allow \"Display over other apps\" for Always-On Island")
+            return
+        }
+        updateConfig { it.copy(alwaysOnOverlayEnabled = enabled) }
+        AetherFloatingOverlayService.sync(ctx, enabled)
+        showBanner(if (enabled) "Always-On Dynamic Island enabled" else "Always-On overlay paused")
+    }
+
+    fun openOverlayPermissionSettings() {
+        val ctx = getApplication<Application>()
+        runCatching {
+            ctx.startActivity(SystemActivityMonitor.buildOverlayPermissionIntent(ctx))
+        }
+    }
+
+    fun openNotificationAccessSettings() {
+        val ctx = getApplication<Application>()
+        runCatching {
+            ctx.startActivity(SystemActivityMonitor.buildNotificationAccessIntent())
+        }
+        showBanner("Enable Aether notification access for live song titles & caller ID")
+    }
+
     suspend fun persistWidgetImage(uri: Uri): String? =
         appsRepo.persistPickedImage(uri, "widget_img_${System.currentTimeMillis()}_")
 
@@ -500,9 +590,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         curatedArtwork: CuratedArtwork,
         frameStyle: PhotoWidgetFrameStyle,
         sizeSpan: WidgetSizeSpan,
-        caption: String
+        caption: String,
+        pageIndex: Int = _uiState.value.pendingWidgetPageIndex
     ) {
         viewModelScope.launch {
+            val safePage = pageIndex.coerceAtLeast(0)
             prefsRepo.updateConfig { cfg ->
                 val list = cfg.customWidgets.toMutableList()
                 val updatedWidget = CustomPhotoWidget(
@@ -511,14 +603,25 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     curatedArtwork = curatedArtwork,
                     frameStyle = frameStyle,
                     sizeSpan = sizeSpan,
-                    caption = caption.trim()
+                    caption = caption.trim(),
+                    pageIndex = safePage
                 )
                 val idx = list.indexOfFirst { it.id == existingId }
                 if (idx >= 0) list[idx] = updatedWidget else list.add(updatedWidget)
-                cfg.copy(customWidgets = list, showHomeWidgets = true)
+                cfg.copy(
+                    customWidgets = list,
+                    showHomeWidgets = true,
+                    extraHomePages = maxOf(cfg.extraHomePages, safePage)
+                )
             }
-            _uiState.update { it.copy(showAddWidgetDialog = false, editingWidget = null) }
-            showBanner(if (existingId != null) "Widget updated" else "Custom widget added")
+            _uiState.update {
+                it.copy(
+                    showAddWidgetDialog = false,
+                    editingWidget = null,
+                    requestedHomeSubPage = safePage
+                )
+            }
+            showBanner(if (existingId != null) "Widget updated" else "Added widget to Page ${safePage + 1}")
         }
     }
 
@@ -1021,6 +1124,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun toggleMediaPlay() {
+        val live = _uiState.value.liveActivity
+        if (live.hasActiveMediaSession || live.isMusicPlaying) {
+            SystemActivityMonitor.playPause(getApplication())
+            viewModelScope.launch {
+                delay(180L)
+                SystemActivityMonitor.pollDeviceAudioAndCallState(getApplication())
+            }
+            return
+        }
         val tracks = listOf(
             "Ambient Glass" to "Spatial Focus Mix",
             "Liquid Horizon" to "iOS 26 Soundscape",
@@ -1029,7 +1141,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { state ->
             state.copy(timerState = state.timerState.copy(mediaPlaying = !state.timerState.mediaPlaying))
         }
-        // Keep track list accessible on skip
         if (_uiState.value.timerState.trackTitle.isBlank()) {
             val first = tracks.first()
             _uiState.update {
@@ -1039,6 +1150,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun skipTrack() {
+        val live = _uiState.value.liveActivity
+        if (live.hasActiveMediaSession || live.isMusicPlaying) {
+            SystemActivityMonitor.skipNext(getApplication())
+            viewModelScope.launch {
+                delay(220L)
+                SystemActivityMonitor.pollDeviceAudioAndCallState(getApplication())
+            }
+            return
+        }
         val tracks = listOf(
             "Ambient Glass" to "Spatial Focus Mix",
             "Liquid Horizon" to "iOS 26 Soundscape",
@@ -1051,6 +1171,34 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 timerState = state.timerState.copy(
                     trackTitle = next.first,
                     trackArtist = next.second,
+                    mediaPlaying = true
+                )
+            )
+        }
+    }
+
+    fun previousTrack() {
+        val live = _uiState.value.liveActivity
+        if (live.hasActiveMediaSession || live.isMusicPlaying) {
+            SystemActivityMonitor.skipPrevious(getApplication())
+            viewModelScope.launch {
+                delay(220L)
+                SystemActivityMonitor.pollDeviceAudioAndCallState(getApplication())
+            }
+            return
+        }
+        val tracks = listOf(
+            "Ambient Glass" to "Spatial Focus Mix",
+            "Liquid Horizon" to "iOS 26 Soundscape",
+            "Material Pulse" to "Expressive Synth"
+        )
+        _uiState.update { state ->
+            val idx = tracks.indexOfFirst { it.first == state.timerState.trackTitle }.coerceAtLeast(0)
+            val prev = tracks[(idx - 1 + tracks.size) % tracks.size]
+            state.copy(
+                timerState = state.timerState.copy(
+                    trackTitle = prev.first,
+                    trackArtist = prev.second,
                     mediaPlaying = true
                 )
             )

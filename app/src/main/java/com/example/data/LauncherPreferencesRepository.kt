@@ -91,6 +91,9 @@ class LauncherPreferencesRepository(private val context: Context) {
         val AUTO_MATCH_WALLPAPER_COLORS = booleanPreferencesKey("auto_match_wallpaper_colors")
         val EXTRACTED_PRIMARY_COLOR = longPreferencesKey("extracted_primary_color")
         val EXTRACTED_SECONDARY_COLOR = longPreferencesKey("extracted_secondary_color")
+        val EXTRA_HOME_PAGES = intPreferencesKey("extra_home_pages")
+        val ASSISTIVE_TOUCH_ENABLED = booleanPreferencesKey("assistive_touch_enabled")
+        val ALWAYS_ON_OVERLAY_ENABLED = booleanPreferencesKey("always_on_overlay_enabled")
     }
 
     val configFlow: Flow<LauncherConfig> = context.launcherDataStore.data.map { prefs ->
@@ -144,6 +147,8 @@ class LauncherPreferencesRepository(private val context: Context) {
             clockStyle = prefs[Keys.CLOCK_STYLE].toEnum(ClockStyle.BOLD_EXPRESSIVE),
             use24HourClock = prefs[Keys.USE_24_HOUR] ?: false,
             showDynamicIsland = prefs[Keys.SHOW_DYNAMIC_ISLAND] ?: true,
+            assistiveTouchEnabled = prefs[Keys.ASSISTIVE_TOUCH_ENABLED] ?: true,
+            alwaysOnOverlayEnabled = prefs[Keys.ALWAYS_ON_OVERLAY_ENABLED] ?: false,
             showHomeWidgets = prefs[Keys.SHOW_HOME_WIDGETS] ?: true,
             homeWidgetPreset = prefs[Keys.HOME_WIDGET_PRESET].toEnum(HomeWidgetPreset.ORIGIN_ATOMIC),
             photoWidgetFrameStyle = prefs[Keys.PHOTO_WIDGET_FRAME].toEnum(PhotoWidgetFrameStyle.FROSTED_CARD),
@@ -151,6 +156,7 @@ class LauncherPreferencesRepository(private val context: Context) {
             selectedArtwork = prefs[Keys.SELECTED_ARTWORK].toEnum(CuratedArtwork.OPHELIA),
             customWidgetPhotoPath = prefs[Keys.CUSTOM_WIDGET_PHOTO_PATH]?.takeIf { it.isNotBlank() },
             customWidgets = decodeCustomWidgets(prefs[Keys.CUSTOM_WIDGETS_LIST]),
+            extraHomePages = (prefs[Keys.EXTRA_HOME_PAGES] ?: 0).coerceIn(0, 8),
             dailyQuote = prefs[Keys.DAILY_QUOTE] ?: "Happy Every Day — Live in your own confidence",
             accentTheme = prefs[Keys.ACCENT_THEME].toEnum(AccentTheme.AURORA_CYAN),
             autoMatchWallpaperColors = prefs[Keys.AUTO_MATCH_WALLPAPER_COLORS] ?: true,
@@ -201,6 +207,8 @@ class LauncherPreferencesRepository(private val context: Context) {
             prefs[Keys.CLOCK_STYLE] = updated.clockStyle.name
             prefs[Keys.USE_24_HOUR] = updated.use24HourClock
             prefs[Keys.SHOW_DYNAMIC_ISLAND] = updated.showDynamicIsland
+            prefs[Keys.ASSISTIVE_TOUCH_ENABLED] = updated.assistiveTouchEnabled
+            prefs[Keys.ALWAYS_ON_OVERLAY_ENABLED] = updated.alwaysOnOverlayEnabled
             prefs[Keys.SHOW_HOME_WIDGETS] = updated.showHomeWidgets
             prefs[Keys.HOME_WIDGET_PRESET] = updated.homeWidgetPreset.name
             prefs[Keys.PHOTO_WIDGET_FRAME] = updated.photoWidgetFrameStyle.name
@@ -208,6 +216,7 @@ class LauncherPreferencesRepository(private val context: Context) {
             prefs[Keys.SELECTED_ARTWORK] = updated.selectedArtwork.name
             prefs[Keys.CUSTOM_WIDGET_PHOTO_PATH] = updated.customWidgetPhotoPath ?: ""
             prefs[Keys.CUSTOM_WIDGETS_LIST] = encodeCustomWidgets(updated.customWidgets)
+            prefs[Keys.EXTRA_HOME_PAGES] = updated.extraHomePages.coerceIn(0, 8)
             prefs[Keys.DAILY_QUOTE] = updated.dailyQuote
             prefs[Keys.ACCENT_THEME] = updated.accentTheme.name
             prefs[Keys.AUTO_MATCH_WALLPAPER_COLORS] = updated.autoMatchWallpaperColors
@@ -283,7 +292,8 @@ class LauncherPreferencesRepository(private val context: Context) {
                 w.curatedArtwork.name,
                 w.frameStyle.name,
                 w.sizeSpan.name,
-                URLEncoder.encode(w.caption, "UTF-8")
+                URLEncoder.encode(w.caption, "UTF-8"),
+                w.pageIndex.toString()
             ).joinToString("|")
         }
 
@@ -299,7 +309,8 @@ class LauncherPreferencesRepository(private val context: Context) {
                     curatedArtwork = parts[2].toEnum(CuratedArtwork.OPHELIA),
                     frameStyle = parts[3].toEnum(PhotoWidgetFrameStyle.FROSTED_CARD),
                     sizeSpan = parts[4].toEnum(WidgetSizeSpan.COMPACT_1X1),
-                    caption = URLDecoder.decode(parts[5], "UTF-8")
+                    caption = URLDecoder.decode(parts[5], "UTF-8"),
+                    pageIndex = parts.getOrNull(6)?.toIntOrNull()?.coerceAtLeast(0) ?: 0
                 )
             }.getOrNull()
         }

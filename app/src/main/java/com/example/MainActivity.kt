@@ -36,12 +36,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.model.StudioTab
+import com.example.ui.components.AssistiveTouchOrb
 import com.example.ui.components.LocalAetherVisualConfig
 import com.example.ui.screens.AddCustomWidgetDialog
 import com.example.ui.screens.AppContextMenuDialog
@@ -72,6 +76,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            var totalHomePages by remember { mutableIntStateOf(1) }
 
             val rolePromptLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.StartActivityForResult()
@@ -168,6 +173,8 @@ class MainActivity : ComponentActivity() {
                             onResetTimer = viewModel::resetFocusTimer,
                             onToggleMedia = viewModel::toggleMediaPlay,
                             onSkipMedia = viewModel::skipTrack,
+                            onPreviousMedia = viewModel::previousTrack,
+                            onOpenNotificationAccess = viewModel::openNotificationAccessSettings,
                             onOpenDrawer = {
                                 viewModel.selectDrawerCategory(null)
                                 viewModel.openAppDrawer()
@@ -177,11 +184,16 @@ class MainActivity : ComponentActivity() {
                                 viewModel.openAppDrawer()
                             },
                             onOpenControlCenter = viewModel::openControlCenter,
-                            onOpenSpotlight = viewModel::openSpotlight,
                             onOpenStudio = viewModel::openCustomizationStudio,
-                            onOpenAddWidget = viewModel::openAddWidgetDialog,
+                            onOpenAddWidget = { existing, pageIdx ->
+                                viewModel.openAddWidgetDialog(existing, pageIdx)
+                            },
+                            onCreateNewHomePage = { openWidget, count ->
+                                viewModel.createNewHomePage(openWidget, count)
+                            },
+                            onConsumeRequestedHomeSubPage = viewModel::consumeRequestedHomeSubPage,
+                            onHomePagesCountChanged = { totalHomePages = it },
                             onRemoveCustomWidget = viewModel::removeCustomWidget,
-                            onOpenLockScreen = viewModel::openLockScreen,
                             onTriggerDoubleTap = {
                                 viewModel.triggerGestureAction(uiState.config.doubleTapAction)
                             },
@@ -237,6 +249,10 @@ class MainActivity : ComponentActivity() {
                             onBrightnessChange = viewModel::setWindowBrightness,
                             onResetBrightness = viewModel::resetWindowBrightnessToSystem,
                             onSelectFocusMode = viewModel::setFocusMode,
+                            onCycleFocusMode = viewModel::cycleFocusMode,
+                            onToggleMediaPlay = viewModel::toggleMediaPlay,
+                            onSkipNext = viewModel::skipTrack,
+                            onSkipPrevious = viewModel::previousTrack,
                             onGlassIntensityChange = { intensity ->
                                 viewModel.updateConfig { it.copy(glassIntensity = intensity) }
                             },
@@ -294,8 +310,13 @@ class MainActivity : ComponentActivity() {
                             onUpdateConfig = viewModel::updateConfig,
                             onCustomWallpaperPicked = viewModel::onCustomWallpaperPicked,
                             onCustomWidgetPhotoPicked = viewModel::onCustomWidgetPhotoPicked,
-                            onOpenAddWidget = viewModel::openAddWidgetDialog,
+                            onOpenAddWidget = { existing -> viewModel.openAddWidgetDialog(existing, 0) },
+                            onCreateNewWidgetPage = {
+                                viewModel.createNewHomePage(openAddWidgetAfter = true, currentTotalHomePages = totalHomePages)
+                            },
                             onRemoveCustomWidget = viewModel::removeCustomWidget,
+                            onSetAlwaysOnOverlay = viewModel::setAlwaysOnOverlay,
+                            onOpenNotificationAccess = viewModel::openNotificationAccessSettings,
                             onSyncSystemWallpaper = viewModel::syncCurrentWallpaperToSystem,
                             onRebuildFolders = viewModel::rebuildHomeFolders,
                             onUnhideApp = viewModel::toggleHideApp,
@@ -331,10 +352,38 @@ class MainActivity : ComponentActivity() {
                         AddCustomWidgetDialog(
                             config = uiState.config,
                             existingWidget = uiState.editingWidget,
+                            defaultPageIndex = uiState.pendingWidgetPageIndex,
+                            totalHomePages = totalHomePages,
                             onPersistWidgetImage = viewModel::persistWidgetImage,
                             onSaveWidget = viewModel::saveCustomWidget,
                             onDeleteWidget = viewModel::removeCustomWidget,
                             onDismiss = viewModel::dismissAddWidgetDialog
+                        )
+                    }
+
+                    // iOS AssistiveTouch Floating Orb (accessible across Home, Drawer, Library)
+                    if (uiState.config.assistiveTouchEnabled &&
+                        !uiState.showLockScreen &&
+                        !uiState.showControlCenter &&
+                        !uiState.showCustomizationStudio &&
+                        !uiState.showAddWidgetDialog
+                    ) {
+                        AssistiveTouchOrb(
+                            config = uiState.config,
+                            onOpenControlCenter = viewModel::openControlCenter,
+                            onGoHome = {
+                                viewModel.dismissAllOverlays()
+                                viewModel.setHomeEditMode(false)
+                            },
+                            onCreateWidgetPage = {
+                                viewModel.createNewHomePage(openAddWidgetAfter = true, currentTotalHomePages = totalHomePages)
+                            },
+                            onToggleDynamicIsland = {
+                                viewModel.updateConfig { it.copy(showDynamicIsland = true) }
+                                viewModel.toggleIslandExpanded()
+                            },
+                            onOpenLockScreen = viewModel::openLockScreen,
+                            onOpenStudio = { viewModel.openCustomizationStudio(StudioTab.PRESETS) }
                         )
                     }
 
@@ -410,6 +459,9 @@ class MainActivity : ComponentActivity() {
     private fun handleLaunchIntent(intent: Intent?) {
         if (intent == null) return
         when {
+            intent.action == "com.example.aether.OPEN_CONTROL_CENTER" -> {
+                viewModel.openControlCenter()
+            }
             intent.hasCategory(Intent.CATEGORY_HOME) -> {
                 viewModel.dismissAllOverlays()
                 viewModel.setHomeEditMode(false)
@@ -425,5 +477,6 @@ class MainActivity : ComponentActivity() {
         viewModel.refreshApps()
         viewModel.refreshDefaultLauncherStatus()
         viewModel.refreshTelemetryNow()
+        viewModel.refreshLiveActivityNow()
     }
 }

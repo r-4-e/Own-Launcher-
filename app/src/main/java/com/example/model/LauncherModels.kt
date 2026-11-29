@@ -58,7 +58,8 @@ data class CustomPhotoWidget(
     val curatedArtwork: CuratedArtwork = CuratedArtwork.OPHELIA,
     val frameStyle: PhotoWidgetFrameStyle = PhotoWidgetFrameStyle.FROSTED_CARD,
     val sizeSpan: WidgetSizeSpan = WidgetSizeSpan.COMPACT_1X1,
-    val caption: String = ""
+    val caption: String = "",
+    val pageIndex: Int = 0
 )
 
 data class HomeFolder(
@@ -181,6 +182,19 @@ data class DeviceTelemetry(
     val torchEnabled: Boolean = false
 )
 
+data class LiveSystemActivity(
+    val isCallActive: Boolean = false,
+    val callLabel: String = "",
+    val callStartedAtMs: Long = 0L,
+    val isMusicPlaying: Boolean = false,
+    val hasActiveMediaSession: Boolean = false,
+    val musicTitle: String = "",
+    val musicArtist: String = "",
+    val musicSourcePackage: String? = null,
+    val hasNotificationAccess: Boolean = false,
+    val hasOverlayPermission: Boolean = false
+)
+
 data class LauncherConfig(
     val activeThemePack: AestheticThemePack = AestheticThemePack.ORIGIN_IOS_FUSION,
     val blendPreset: OsBlendPreset = OsBlendPreset.HYBRID_FUSION,
@@ -206,6 +220,8 @@ data class LauncherConfig(
     val clockStyle: ClockStyle = ClockStyle.BOLD_EXPRESSIVE,
     val use24HourClock: Boolean = false,
     val showDynamicIsland: Boolean = true,
+    val assistiveTouchEnabled: Boolean = true,
+    val alwaysOnOverlayEnabled: Boolean = false,
     val showHomeWidgets: Boolean = true,
     val homeWidgetPreset: HomeWidgetPreset = HomeWidgetPreset.ORIGIN_ATOMIC,
     val photoWidgetFrameStyle: PhotoWidgetFrameStyle = PhotoWidgetFrameStyle.FROSTED_CARD,
@@ -213,6 +229,7 @@ data class LauncherConfig(
     val selectedArtwork: CuratedArtwork = CuratedArtwork.OPHELIA,
     val customWidgetPhotoPath: String? = null,
     val customWidgets: List<CustomPhotoWidget> = emptyList(),
+    val extraHomePages: Int = 0,
     val dailyQuote: String = "Happy Every Day — Live in your own confidence",
     val accentTheme: AccentTheme = AccentTheme.AURORA_CYAN,
     val autoMatchWallpaperColors: Boolean = true,
@@ -257,6 +274,7 @@ data class LauncherUiState(
     val allApps: List<AppEntry> = emptyList(),
     val appIcons: Map<String, ImageBitmap> = emptyMap(),
     val telemetry: DeviceTelemetry = DeviceTelemetry(),
+    val liveActivity: LiveSystemActivity = LiveSystemActivity(),
     val timerState: FocusTimerState = FocusTimerState(),
     val isLoadingApps: Boolean = true,
     val showLockScreen: Boolean = false,
@@ -267,6 +285,8 @@ data class LauncherUiState(
     val showCustomizationStudio: Boolean = false,
     val showAddWidgetDialog: Boolean = false,
     val editingWidget: CustomPhotoWidget? = null,
+    val pendingWidgetPageIndex: Int = 0,
+    val requestedHomeSubPage: Int? = null,
     val expandedFolder: HomeFolder? = null,
     val studioTab: StudioTab = StudioTab.PRESETS,
     val searchQuery: String = "",

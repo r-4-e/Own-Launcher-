@@ -71,6 +71,8 @@ import kotlinx.coroutines.launch
 fun AddCustomWidgetDialog(
     config: LauncherConfig,
     existingWidget: CustomPhotoWidget?,
+    defaultPageIndex: Int = 0,
+    totalHomePages: Int = 1,
     onPersistWidgetImage: suspend (Uri) -> String?,
     onSaveWidget: (
         existingId: String?,
@@ -78,7 +80,8 @@ fun AddCustomWidgetDialog(
         curatedArtwork: CuratedArtwork,
         frameStyle: PhotoWidgetFrameStyle,
         sizeSpan: WidgetSizeSpan,
-        caption: String
+        caption: String,
+        pageIndex: Int
     ) -> Unit,
     onDeleteWidget: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -97,6 +100,9 @@ fun AddCustomWidgetDialog(
     }
     var sizeSpan by remember(existingWidget?.id) {
         mutableStateOf(existingWidget?.sizeSpan ?: WidgetSizeSpan.COMPACT_1X1)
+    }
+    var pageIndex by remember(existingWidget?.id, defaultPageIndex) {
+        mutableStateOf(existingWidget?.pageIndex ?: defaultPageIndex.coerceAtLeast(0))
     }
     var caption by remember(existingWidget?.id) {
         mutableStateOf(existingWidget?.caption.orEmpty())
@@ -118,14 +124,15 @@ fun AddCustomWidgetDialog(
         }
     }
 
-    val previewWidget = remember(existingWidget?.id, imagePath, selectedArtwork, frameStyle, sizeSpan, caption) {
+    val previewWidget = remember(existingWidget?.id, imagePath, selectedArtwork, frameStyle, sizeSpan, caption, pageIndex) {
         CustomPhotoWidget(
             id = existingWidget?.id ?: "preview",
             imagePath = imagePath,
             curatedArtwork = selectedArtwork,
             frameStyle = frameStyle,
             sizeSpan = sizeSpan,
-            caption = caption
+            caption = caption,
+            pageIndex = pageIndex
         )
     }
 
@@ -333,6 +340,38 @@ fun AddCustomWidgetDialog(
                         }
                     }
 
+                    // Target Home Page
+                    item {
+                        val pageCountChoices = maxOf(totalHomePages, pageIndex + 1).coerceAtLeast(1)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Home Page Placement",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                for (idx in 0 until pageCountChoices) {
+                                    FilterChip(
+                                        selected = pageIndex == idx,
+                                        onClick = { pageIndex = idx },
+                                        label = { Text("Page ${idx + 1}") },
+                                        shape = CircleShape
+                                    )
+                                }
+                                FilterChip(
+                                    selected = pageIndex == pageCountChoices,
+                                    onClick = { pageIndex = pageCountChoices },
+                                    label = { Text("+ New Page ${pageCountChoices + 1}") },
+                                    shape = CircleShape,
+                                    modifier = Modifier.testTag("widget_new_page_chip")
+                                )
+                            }
+                        }
+                    }
+
                     // Optional Caption
                     item {
                         OutlinedTextField(
@@ -385,7 +424,8 @@ fun AddCustomWidgetDialog(
                                 selectedArtwork,
                                 frameStyle,
                                 sizeSpan,
-                                caption
+                                caption,
+                                pageIndex
                             )
                         },
                         enabled = !isSavingImage,
@@ -393,7 +433,7 @@ fun AddCustomWidgetDialog(
                     ) {
                         Icon(Icons.Rounded.Check, null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.size(6.dp))
-                        Text(if (existingWidget != null) "Save Changes" else "Add to Home")
+                        Text(if (existingWidget != null) "Save Changes" else "Add to Page ${pageIndex + 1}")
                     }
                 }
             }

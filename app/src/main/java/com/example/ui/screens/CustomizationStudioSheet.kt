@@ -115,7 +115,10 @@ fun CustomizationStudioSheet(
     onCustomWallpaperPicked: (Uri) -> Unit,
     onCustomWidgetPhotoPicked: (Uri) -> Unit,
     onOpenAddWidget: (CustomPhotoWidget?) -> Unit,
+    onCreateNewWidgetPage: () -> Unit,
     onRemoveCustomWidget: (String) -> Unit,
+    onSetAlwaysOnOverlay: (Boolean) -> Unit,
+    onOpenNotificationAccess: () -> Unit,
     onSyncSystemWallpaper: () -> Unit,
     onRebuildFolders: () -> Unit,
     onUnhideApp: (AppEntry) -> Unit,
@@ -318,6 +321,45 @@ fun CustomizationStudioSheet(
                         }
 
                         item {
+                            StudioSectionCard(config = config, title = "Dynamic Island & AssistiveTouch") {
+                                StudioToggleRow(
+                                    title = "Always-On Dynamic Island",
+                                    subtitle = "Keep iOS/Orion Live Island pill pinned at top for calls, music & focus",
+                                    checked = config.showDynamicIsland,
+                                    onCheckedChange = { c -> onUpdateConfig { it.copy(showDynamicIsland = c) } }
+                                )
+                                StudioToggleRow(
+                                    title = "iOS AssistiveTouch Orb",
+                                    subtitle = "Floating orb to open Control Center, Lock Screen & Widget pages",
+                                    checked = config.assistiveTouchEnabled,
+                                    onCheckedChange = { c -> onUpdateConfig { it.copy(assistiveTouchEnabled = c) } }
+                                )
+                                StudioToggleRow(
+                                    title = "Show Dynamic Island Over Other Apps",
+                                    subtitle = if (uiState.liveActivity.hasOverlayPermission) {
+                                        "Overlay permission granted • floats across the OS"
+                                    } else {
+                                        "Requires Display Over Other Apps permission"
+                                    },
+                                    checked = config.alwaysOnOverlayEnabled,
+                                    onCheckedChange = onSetAlwaysOnOverlay
+                                )
+                                FilledTonalButton(
+                                    onClick = onOpenNotificationAccess,
+                                    modifier = Modifier.fillMaxWidth().testTag("studio_notification_access_button")
+                                ) {
+                                    Text(
+                                        if (uiState.liveActivity.hasNotificationAccess) {
+                                            "Call & Music Track Sync Active ✓"
+                                        } else {
+                                            "Enable Live Call & Song Title Sync"
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        item {
                             StudioSectionCard(config = config, title = "Home Layout & Folders") {
                                 StudioToggleRow(
                                     title = "Auto-Group iOS Home Folders",
@@ -480,13 +522,24 @@ fun CustomizationStudioSheet(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = Color.White.copy(alpha = 0.75f)
                                 )
-                                Button(
-                                    onClick = { onOpenAddWidget(null) },
-                                    modifier = Modifier.fillMaxWidth().testTag("studio_add_custom_widget_button")
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Icon(Icons.Rounded.AddPhotoAlternate, null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.size(8.dp))
-                                    Text("Add New Image Widget")
+                                    Button(
+                                        onClick = { onOpenAddWidget(null) },
+                                        modifier = Modifier.weight(1f).testTag("studio_add_custom_widget_button")
+                                    ) {
+                                        Icon(Icons.Rounded.AddPhotoAlternate, null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.size(6.dp))
+                                        Text("Add Widget")
+                                    }
+                                    FilledTonalButton(
+                                        onClick = onCreateNewWidgetPage,
+                                        modifier = Modifier.weight(1f).testTag("studio_new_widget_page_button")
+                                    ) {
+                                        Text("+ New Widget Page")
+                                    }
                                 }
 
                                 config.customWidgets.forEach { widget ->
@@ -516,7 +569,7 @@ fun CustomizationStudioSheet(
                                                 color = Color.White
                                             )
                                             Text(
-                                                text = "${widget.frameStyle.title} • ${widget.sizeSpan.title}",
+                                                text = "Page ${widget.pageIndex + 1} • ${widget.frameStyle.title} • ${widget.sizeSpan.title}",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.primary
                                             )
