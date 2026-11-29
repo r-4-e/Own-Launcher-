@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.FlashlightOff
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Wifi
@@ -73,6 +74,7 @@ fun ControlCenterOverlay(
     onOpenSystemSettings: (String) -> Unit,
     onOpenDefaultLauncher: () -> Unit,
     onOpenStudio: (StudioTab) -> Unit,
+    onOpenLockScreen: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -218,18 +220,34 @@ fun ControlCenterOverlay(
                         }
 
                         Surface(
+                            onClick = onOpenLockScreen,
+                            shape = RoundedCornerShape(18.dp),
+                            color = Color.White.copy(alpha = 0.08f),
+                            modifier = Modifier.fillMaxWidth().testTag("cc_lock_screen")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Rounded.Lock, null, tint = Color.White)
+                                Text("Lock Screen", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                            }
+                        }
+
+                        Surface(
                             onClick = { onOpenSystemSettings(Settings.ACTION_SETTINGS) },
                             shape = RoundedCornerShape(18.dp),
                             color = Color.White.copy(alpha = 0.08f),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(Icons.Rounded.Settings, null, tint = Color.White)
-                                Text("Android Settings", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                                Text("Settings", style = MaterialTheme.typography.labelLarge, color = Color.White)
                             }
                         }
                     }
@@ -386,7 +404,10 @@ fun ControlCenterOverlay(
                     ) {
                         Icon(Icons.Rounded.Home, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.size(8.dp))
-                        Text("Set Aether as Default Phone Launcher")
+                        Text(
+                            if (uiState.isDefaultLauncher) "Default Phone Launcher Active"
+                            else "Set Aether as Default Phone Launcher"
+                        )
                     }
                 }
             }

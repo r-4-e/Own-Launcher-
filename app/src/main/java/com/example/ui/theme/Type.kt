@@ -4,6 +4,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -24,6 +25,12 @@ val SpaceGroteskFamily = FontFamily(
 val PlayfairDisplayFamily = FontFamily(
     Font(R.font.playfair_display, FontWeight.Normal),
     Font(R.font.playfair_display, FontWeight.Bold)
+)
+
+val CormorantGaramondFamily = FontFamily(
+    Font(R.font.cormorant_garamond, FontWeight.Normal),
+    Font(R.font.cormorant_garamond, FontWeight.Bold),
+    Font(R.font.cormorant_garamond, FontWeight.Normal, FontStyle.Italic)
 )
 
 val JetBrainsMonoFamily = FontFamily(

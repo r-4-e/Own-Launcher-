@@ -2,9 +2,8 @@ package com.example
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
-import com.example.model.FocusMode
-import com.example.model.OsBlendPreset
 import com.example.viewmodel.LauncherViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -12,6 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -24,6 +24,16 @@ class ExampleRobolectricTest {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val appName = context.getString(R.string.app_name)
     assertEquals("Aether", appName)
+  }
+
+  @Test
+  fun `main activity launches and handles home intent without crashing`() {
+    val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+    val activity = controller.get()
+    val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+    controller.newIntent(homeIntent)
+    assertFalse(activity.isFinishing)
+    controller.pause().stop().destroy()
   }
 
   @Test
@@ -73,5 +83,42 @@ class ExampleRobolectricTest {
     val initialTrack = vm.uiState.value.timerState.trackTitle
     vm.skipTrack()
     assertTrue(vm.uiState.value.timerState.trackTitle != initialTrack)
+  }
+
+  @Test
+  fun `lock screen and curated artwork cycle cleanly`() {
+    val app = ApplicationProvider.getApplicationContext<Application>()
+    val vm = LauncherViewModel(app)
+
+    assertFalse(vm.uiState.value.showLockScreen)
+    vm.openLockScreen()
+    assertTrue(vm.uiState.value.showLockScreen)
+    vm.unlockScreen()
+    assertFalse(vm.uiState.value.showLockScreen)
+
+    val beforeArt = vm.uiState.value.config.selectedArtwork
+    vm.cycleCuratedArtwork()
+    assertTrue(beforeArt != vm.uiState.value.config.selectedArtwork || vm.uiState.value.statusBannerMessage != null)
+  }
+
+  @Test
+  fun `spotlight unit converter evaluates metric and imperial conversions`() {
+    val app = ApplicationProvider.getApplicationContext<Application>()
+    val vm = LauncherViewModel(app)
+    assertEquals("62.14 mi", vm.evaluateQuickMath("100 km to mi"))
+    assertEquals("22.22 °C", vm.evaluateQuickMath("72 f to c"))
+    assertEquals("25.4 cm", vm.evaluateQuickMath("10 in"))
+  }
+
+  @Test
+  fun `add widget dialog opens and dismisses cleanly`() {
+    val app = ApplicationProvider.getApplicationContext<Application>()
+    val vm = LauncherViewModel(app)
+
+    assertFalse(vm.uiState.value.showAddWidgetDialog)
+    vm.openAddWidgetDialog(null)
+    assertTrue(vm.uiState.value.showAddWidgetDialog)
+    vm.dismissAddWidgetDialog()
+    assertFalse(vm.uiState.value.showAddWidgetDialog)
   }
 }

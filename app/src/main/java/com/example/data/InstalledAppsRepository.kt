@@ -1,11 +1,14 @@
 package com.example.data
 
+import android.app.WallpaperManager
+import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
@@ -57,12 +60,14 @@ class InstalledAppsRepository(private val context: Context) {
             val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
                 addCategory(Intent.CATEGORY_LAUNCHER)
             }
-            val resolveInfos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                pm.queryIntentActivities(mainIntent, PackageManager.ResolveInfoFlags.of(0L))
-            } else {
-                @Suppress("DEPRECATION")
-                pm.queryIntentActivities(mainIntent, 0)
-            }
+            val resolveInfos = runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.queryIntentActivities(mainIntent, PackageManager.ResolveInfoFlags.of(0L))
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.queryIntentActivities(mainIntent, 0)
+                }
+            }.getOrDefault(emptyList())
 
             val seenPackages = HashSet<String>()
             val apps = mutableListOf<AppEntry>()
@@ -73,14 +78,17 @@ class InstalledAppsRepository(private val context: Context) {
                 val pkg = activityInfo.packageName ?: continue
                 if (pkg == context.packageName || !seenPackages.add(pkg)) continue
 
-                val label = info.loadLabel(pm)?.toString()?.trim().orEmpty().ifEmpty { pkg }
+                val label = runCatching {
+                    info.loadLabel(pm)?.toString()?.trim()
+                }.getOrNull().orEmpty().ifEmpty { pkg }
+
                 val appInfo = activityInfo.applicationInfo
-                val isSystem = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+                val isSystem = appInfo != null && (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
                 val category = resolveCategory(pkg, label, appInfo)
 
                 val entry = AppEntry(
                     packageName = pkg,
-                    activityName = activityInfo.name,
+                    activityName = activityInfo.name ?: pkg,
                     label = label,
                     customLabel = customLabels[pkg],
                     category = category,
@@ -105,8 +113,8 @@ class InstalledAppsRepository(private val context: Context) {
             apps to icons
         }
 
-    private fun resolveCategory(pkg: String, label: String, appInfo: ApplicationInfo): AppCategory {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+    private fun resolveCategory(pkg: String, label: String, appInfo: ApplicationInfo?): AppCategory {
+        if (appInfo != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             when (appInfo.category) {
                 ApplicationInfo.CATEGORY_SOCIAL -> return AppCategory.SOCIAL
                 ApplicationInfo.CATEGORY_PRODUCTIVITY -> return AppCategory.PRODUCTIVITY
@@ -135,10 +143,14 @@ class InstalledAppsRepository(private val context: Context) {
     }
 
     private fun drawableToBitmap(drawable: Drawable): ImageBitmap {
-        if (drawable is BitmapDrawable && drawable.bitmap != null) {
-            return drawable.bitmap.asImageBitmap()
+        if (drawable is BitmapDrawable && drawable.bitmap != null && !drawable.bitmap.isRecycled) {
+            val bmp = drawable.bitmap
+            val isHardware = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && bmp.config == Bitmap.Config.HARDWARE
+            if (!isHardware) {
+                return bmp.asImageBitmap()
+            }
         }
-        val size = 144
+        val size = 128
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         drawable.setBounds(0, 0, canvas.width, canvas.height)
@@ -169,21 +181,76 @@ class InstalledAppsRepository(private val context: Context) {
         }
     }
 
-    fun openDefaultLauncherSettings() {
-        runCatching {
-            val intent = Intent(Settings.ACTION_HOME_SETTINGS).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    fun isDefaultLauncher(): Boolean {
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val roleManager = context.getSystemService(RoleManager::class.java)
+                if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_HOME)) {
+                    return@runCatching roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+                }
             }
-            context.startActivity(intent)
+            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.resolveActivity(
+                    homeIntent,
+                    PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+            }
+            resolved?.activityInfo?.packageName == context.packageName
+        }.getOrDefault(false)
+    }
+
+    fun getRequestDefaultLauncherIntent(): Intent? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                val roleManager = context.getSystemService(RoleManager::class.java)
+                if (roleManager != null &&
+                    roleManager.isRoleAvailable(RoleManager.ROLE_HOME) &&
+                    !roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+                ) {
+                    return roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME)
+                }
+            }
+        }
+        return null
+    }
+
+    fun openDefaultLauncherSettings() {
+        val candidates = listOf(
+            Settings.ACTION_HOME_SETTINGS,
+            Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS,
+            Settings.ACTION_SETTINGS
+        )
+        for (action in candidates) {
+            val opened = runCatching {
+                val intent = Intent(action).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+                true
+            }.getOrDefault(false)
+            if (opened) return
         }
     }
 
     fun openSystemSettings(action: String = Settings.ACTION_SETTINGS) {
-        runCatching {
+        val opened = runCatching {
             val intent = Intent(action).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+        if (!opened && action != Settings.ACTION_SETTINGS) {
+            runCatching {
+                val fallback = Intent(Settings.ACTION_SETTINGS).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(fallback)
+            }
         }
     }
 
@@ -208,6 +275,123 @@ class InstalledAppsRepository(private val context: Context) {
         }
     }
 
+    fun openMapsSearch(query: String) {
+        runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=${Uri.encode(query)}")).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }.onFailure {
+            openWebSearch("$query map")
+        }
+    }
+
+    fun openDialer(number: String) {
+        runCatching {
+            val cleaned = number.filter { it.isDigit() || it == '+' }
+            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$cleaned")).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }
+    }
+
+    suspend fun applyToSystemWallpaper(resId: Int?, filePath: String?): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val wm = WallpaperManager.getInstance(context)
+            val bitmap = when {
+                !filePath.isNullOrBlank() && File(filePath).exists() -> BitmapFactory.decodeFile(filePath)
+                resId != null -> BitmapFactory.decodeResource(context.resources, resId)
+                else -> null
+            } ?: return@withContext false
+            wm.setBitmap(bitmap)
+            true
+        }.getOrDefault(false)
+    }
+
+    suspend fun extractWallpaperPalette(resId: Int?, filePath: String?): Pair<Long, Long>? = withContext(Dispatchers.IO) {
+        runCatching {
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            when {
+                !filePath.isNullOrBlank() && File(filePath).exists() -> BitmapFactory.decodeFile(filePath, opts)
+                resId != null -> BitmapFactory.decodeResource(context.resources, resId, opts)
+                else -> return@withContext null
+            }
+            val maxDim = maxOf(opts.outWidth, opts.outHeight).coerceAtLeast(1)
+            val sample = (maxDim / 96).coerceAtLeast(1)
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+            val raw = when {
+                !filePath.isNullOrBlank() && File(filePath).exists() -> BitmapFactory.decodeFile(filePath, decodeOpts)
+                resId != null -> BitmapFactory.decodeResource(context.resources, resId, decodeOpts)
+                else -> null
+            } ?: return@withContext null
+
+            val scaled = Bitmap.createScaledBitmap(raw, 40, 40, true)
+            if (scaled != raw) raw.recycle()
+
+            val buckets = FloatArray(12)
+            val hueSums = FloatArray(12)
+            val satSums = FloatArray(12)
+            val counts = IntArray(12)
+            val hsv = FloatArray(3)
+            var neutralWeight = 0f
+
+            for (y in 0 until scaled.height) {
+                for (x in 0 until scaled.width) {
+                    val pixel = scaled.getPixel(x, y)
+                    android.graphics.Color.colorToHSV(pixel, hsv)
+                    val h = hsv[0]
+                    val s = hsv[1]
+                    val v = hsv[2]
+                    if (v < 0.10f) continue
+                    if (s < 0.14f) {
+                        neutralWeight += 0.25f
+                        continue
+                    }
+                    val bucket = ((h / 30f).toInt()).coerceIn(0, 11)
+                    val weight = s * (0.45f + 0.55f * (1f - kotlin.math.abs(v - 0.58f)))
+                    buckets[bucket] += weight
+                    hueSums[bucket] += h * weight
+                    satSums[bucket] += s * weight
+                    counts[bucket]++
+                }
+            }
+            scaled.recycle()
+
+            val bestBucket = buckets.indices.maxByOrNull { buckets[it] } ?: 0
+            if (buckets[bestBucket] <= 0.1f && neutralWeight > 0f) {
+                // Monochrome wallpaper fallback: crisp silver-ice & slate
+                return@withContext 0xFFE2E8F0L to 0xFF94A3B8L
+            }
+
+            fun toVibrantArgb(bucketIdx: Int, fallbackHueShift: Float = 0f): Long {
+                val w = buckets[bucketIdx].coerceAtLeast(0.001f)
+                val avgHue = if (counts[bucketIdx] > 0) (hueSums[bucketIdx] / w) else ((bucketIdx * 30f + 15f + fallbackHueShift) % 360f)
+                val avgSat = if (counts[bucketIdx] > 0) (satSums[bucketIdx] / w).coerceIn(0.45f, 0.86f) else 0.62f
+                val luminousHsv = floatArrayOf((avgHue + fallbackHueShift) % 360f, avgSat, 0.92f)
+                val argbInt = android.graphics.Color.HSVToColor(255, luminousHsv)
+                return argbInt.toLong() and 0xFFFFFFFFL
+            }
+
+            val primaryArgb = toVibrantArgb(bestBucket)
+            val secondaryBucket = buckets.indices
+                .filter { idx ->
+                    val dist = kotlin.math.abs(idx - bestBucket)
+                    val wrapDist = minOf(dist, 12 - dist)
+                    wrapDist >= 2 && buckets[idx] > buckets[bestBucket] * 0.28f
+                }
+                .maxByOrNull { buckets[it] }
+
+            val secondaryArgb = if (secondaryBucket != null) {
+                toVibrantArgb(secondaryBucket)
+            } else {
+                toVibrantArgb(bestBucket, fallbackHueShift = 38f)
+            }
+
+            primaryArgb to secondaryArgb
+        }.getOrNull()
+    }
+
     fun toggleTorch(enable: Boolean): Boolean {
         val id = torchCameraId ?: return false
         return runCatching {
@@ -225,37 +409,49 @@ class InstalledAppsRepository(private val context: Context) {
         }
     }
 
-    fun readTelemetry(currentTorchEnabled: Boolean): DeviceTelemetry {
-        val batteryIntent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-        val scale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
-        val pct = if (level >= 0 && scale > 0) ((level * 100f) / scale).toInt().coerceIn(0, 100) else 85
-        val status = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
-        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+    suspend fun readTelemetry(currentTorchEnabled: Boolean): DeviceTelemetry = withContext(Dispatchers.IO) {
+        val (pct, charging) = runCatching {
+            val batteryIntent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+            val p = if (level >= 0 && scale > 0) ((level * 100f) / scale).toInt().coerceIn(0, 100) else 85
+            val status = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+            val ch = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+            p to ch
+        }.getOrDefault(85 to false)
 
-        val statFs = StatFs(Environment.getDataDirectory().path)
-        val totalBytes = statFs.totalBytes.toFloat()
-        val availBytes = statFs.availableBytes.toFloat()
-        val totalGb = totalBytes / (1024f * 1024f * 1024f)
-        val usedGb = (totalBytes - availBytes) / (1024f * 1024f * 1024f)
+        val (usedGb, totalGb) = runCatching {
+            val statFs = StatFs(Environment.getDataDirectory().path)
+            val totalBytes = statFs.totalBytes.toFloat()
+            val availBytes = statFs.availableBytes.toFloat()
+            val tGb = totalBytes / (1024f * 1024f * 1024f)
+            val uGb = (totalBytes - availBytes) / (1024f * 1024f * 1024f)
+            uGb to tGb
+        }.getOrDefault(42f to 128f)
 
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        val activeNetwork = cm?.activeNetwork
-        val caps = cm?.getNetworkCapabilities(activeNetwork)
-        val online = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-        val netLabel = when {
-            caps == null -> "Offline"
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "5G"
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
-            else -> "Connected"
-        }
+        val (online, netLabel) = runCatching {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            val activeNetwork = cm?.activeNetwork
+            val caps = cm?.getNetworkCapabilities(activeNetwork)
+            val isOnline = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+            val label = when {
+                caps == null -> "Offline"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "5G"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
+                else -> "Connected"
+            }
+            isOnline to label
+        }.getOrDefault(true to "Wi-Fi")
 
-        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-        val curVol = audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 7
-        val maxVol = audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 15
+        val (curVol, maxVol) = runCatching {
+            val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            val c = audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 7
+            val m = audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 15
+            c to m
+        }.getOrDefault(7 to 15)
 
-        return DeviceTelemetry(
+        DeviceTelemetry(
             batteryPercent = pct,
             isCharging = charging,
             storageUsedGb = usedGb,
@@ -269,10 +465,13 @@ class InstalledAppsRepository(private val context: Context) {
         )
     }
 
-    suspend fun persistPickedWallpaper(uri: Uri): String? = withContext(Dispatchers.IO) {
+    suspend fun persistPickedWallpaper(uri: Uri): String? =
+        persistPickedImage(uri, "custom_wallpaper_")
+
+    suspend fun persistPickedImage(uri: Uri, prefix: String): String? = withContext(Dispatchers.IO) {
         runCatching {
-            val dest = File(context.filesDir, "custom_wallpaper_${System.currentTimeMillis()}.jpg")
-            context.filesDir.listFiles { _, name -> name.startsWith("custom_wallpaper_") }
+            val dest = File(context.filesDir, "${prefix}${System.currentTimeMillis()}.jpg")
+            context.filesDir.listFiles { _, name -> name.startsWith(prefix) }
                 ?.forEach { it.delete() }
             context.contentResolver.openInputStream(uri)?.use { input ->
                 FileOutputStream(dest).use { output ->

@@ -31,18 +31,26 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -54,31 +62,45 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.AccentTheme
+import com.example.model.AestheticThemePack
 import com.example.model.AppEntry
+import com.example.model.CalendarWidgetStyle
 import com.example.model.ClockStyle
+import com.example.model.CuratedArtwork
+import com.example.model.CustomPhotoWidget
 import com.example.model.GestureAction
+import com.example.model.GlassTintEffect
+import com.example.model.HomeWidgetPreset
 import com.example.model.IconShapeStyle
 import com.example.model.IconSizeOption
 import com.example.model.IconVisualStyle
 import com.example.model.LauncherConfig
 import com.example.model.LauncherUiState
 import com.example.model.OsBlendPreset
+import com.example.model.PhotoWidgetFrameStyle
 import com.example.model.StudioTab
 import com.example.model.WallpaperPreset
+import com.example.ui.components.CustomPhotoWidgetCard
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.WallpaperBackdrop
 import com.example.ui.components.resolveIconShape
+import com.example.ui.theme.AntiqueGoldLight
 import com.example.ui.theme.AuroraCyan
+import com.example.ui.theme.CormorantGaramondFamily
+import com.example.ui.theme.CrimsonVelvet
 import com.example.ui.theme.ElectricViolet
 import com.example.ui.theme.EmeraldMint
 import com.example.ui.theme.ObsidianMono
+import com.example.ui.theme.OchreAmber
 import com.example.ui.theme.PlayfairDisplayFamily
 import com.example.ui.theme.PlusJakartaSansFamily
 import com.example.ui.theme.SapphireBlue
+import com.example.ui.theme.SepiaBronze
 import com.example.ui.theme.SolarCoral
 import com.example.ui.theme.SpaceGroteskFamily
 
@@ -87,10 +109,17 @@ import com.example.ui.theme.SpaceGroteskFamily
 fun CustomizationStudioSheet(
     uiState: LauncherUiState,
     onSelectTab: (StudioTab) -> Unit,
+    onApplyThemePack: (AestheticThemePack) -> Unit,
     onApplyPreset: (OsBlendPreset) -> Unit,
     onUpdateConfig: ((LauncherConfig) -> LauncherConfig) -> Unit,
     onCustomWallpaperPicked: (Uri) -> Unit,
+    onCustomWidgetPhotoPicked: (Uri) -> Unit,
+    onOpenAddWidget: (CustomPhotoWidget?) -> Unit,
+    onRemoveCustomWidget: (String) -> Unit,
+    onSyncSystemWallpaper: () -> Unit,
+    onRebuildFolders: () -> Unit,
     onUnhideApp: (AppEntry) -> Unit,
+    onOpenLockScreen: () -> Unit,
     onOpenDefaultLauncher: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
@@ -99,10 +128,16 @@ fun CustomizationStudioSheet(
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    val photoPickerLauncher = rememberLauncherForActivityResult(
+    val wallpaperPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) onCustomWallpaperPicked(uri)
+    }
+
+    val widgetPhotoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) onCustomWidgetPhotoPicked(uri)
     }
 
     Box(
@@ -119,40 +154,33 @@ fun CustomizationStudioSheet(
                 .widthIn(max = 620.dp)
                 .padding(horizontal = 16.dp)
         ) {
-            // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Aether Launcher", style = MaterialTheme.typography.headlineMedium, color = Color.White)
                     Text(
-                        text = "System Studio",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = Color.White
-                    )
-                    Text(
-                        text = "Deep iOS 26 + Android 16 engine tuning",
+                        "Orion OS 6 × iOS 26 Liquid Glass Controls",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.7f)
+                        color = Color.White.copy(alpha = 0.72f)
                     )
                 }
                 IconButton(
                     onClick = onDismiss,
                     modifier = Modifier.testTag("studio_close_button")
                 ) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Close System Studio", tint = Color.White)
+                    Icon(Icons.Rounded.Close, contentDescription = "View Home Screen", tint = Color.White)
                 }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Live Mini Preview Banner
             StudioLivePreviewCard(config = config)
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Segmented Studio Tabs
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -176,7 +204,6 @@ fun CustomizationStudioSheet(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Tab Body
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -185,16 +212,141 @@ fun CustomizationStudioSheet(
                 when (uiState.studioTab) {
                     StudioTab.PRESETS -> {
                         item {
-                            StudioSectionCard(config = config, title = "OS Hybrid Blend") {
-                                OsBlendPreset.entries.forEach { preset ->
-                                    val selected = config.blendPreset == preset
+                            StudioSectionCard(config = config, title = "Home Launcher Setup") {
+                                Text(
+                                    text = if (uiState.isDefaultLauncher) {
+                                        "Aether is active as your default phone Home launcher."
+                                    } else {
+                                        "Replace your stock launcher with Aether's iOS 26 + Orion OS 6 experience."
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color.White.copy(alpha = 0.78f)
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = onOpenDefaultLauncher,
+                                        modifier = Modifier.weight(1f).testTag("studio_default_launcher")
+                                    ) {
+                                        Icon(Icons.Rounded.Home, null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.size(6.dp))
+                                        Text(
+                                            if (uiState.isDefaultLauncher) "Default Active ✓"
+                                            else "Make Default Home"
+                                        )
+                                    }
+                                    FilledTonalButton(
+                                        onClick = onDismiss,
+                                        modifier = Modifier.testTag("studio_open_home_button")
+                                    ) {
+                                        Text("Home Screen")
+                                    }
+                                }
+                            }
+                        }
+
+                        item {
+                            StudioSectionCard(config = config, title = "Visual Effects & Motion") {
+                                StudioToggleRow(
+                                    title = "Enable Liquid Glass",
+                                    subtitle = "Refractive frosted cards, dock & folder panels",
+                                    checked = config.liquidGlassEnabled,
+                                    onCheckedChange = { c -> onUpdateConfig { it.copy(liquidGlassEnabled = c) } }
+                                )
+                                if (config.liquidGlassEnabled) {
+                                    StudioSliderRow(
+                                        label = "Liquid Glass Frost",
+                                        valueText = "${(config.glassIntensity * 100).toInt()}%",
+                                        value = config.glassIntensity,
+                                        range = 0.15f..1f,
+                                        onValueChange = { v -> onUpdateConfig { it.copy(glassIntensity = v) } }
+                                    )
+                                }
+                                StudioToggleRow(
+                                    title = "Smooth Animations",
+                                    subtitle = "Spring icon bounce, pager depth & folder motion",
+                                    checked = config.animationsEnabled,
+                                    onCheckedChange = { c -> onUpdateConfig { it.copy(animationsEnabled = c) } }
+                                )
+                                StudioToggleRow(
+                                    title = "Blur Effect",
+                                    subtitle = "Frosted backdrop blur on overlays & wallpaper",
+                                    checked = config.blurEnabled,
+                                    onCheckedChange = { c -> onUpdateConfig { it.copy(blurEnabled = c) } }
+                                )
+                                if (config.blurEnabled) {
+                                    StudioSliderRow(
+                                        label = "Home Wallpaper Blur",
+                                        valueText = "${config.wallpaperBlurDp.toInt()} dp",
+                                        value = config.wallpaperBlurDp,
+                                        range = 0f..24f,
+                                        onValueChange = { v -> onUpdateConfig { it.copy(wallpaperBlurDp = v) } }
+                                    )
+                                }
+                                StudioToggleRow(
+                                    title = "Blue Glass Effect",
+                                    subtitle = "Apply chromatic glass tint & luminous rim glow",
+                                    checked = config.blueGlassEffect,
+                                    onCheckedChange = { c -> onUpdateConfig { it.copy(blueGlassEffect = c) } }
+                                )
+                                if (config.blueGlassEffect) {
+                                    Text("Glass Tint Spectrum", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        GlassTintEffect.entries.forEach { tint ->
+                                            FilterChip(
+                                                selected = config.glassTintEffect == tint,
+                                                onClick = { onUpdateConfig { it.copy(glassTintEffect = tint) } },
+                                                label = { Text(tint.title) },
+                                                shape = CircleShape,
+                                                modifier = Modifier.testTag("studio_glass_tint_${tint.name}")
+                                            )
+                                        }
+                                    }
+                                }
+                                StudioToggleRow(
+                                    title = "Specular Edge Highlights",
+                                    subtitle = "Crisp iOS 26 rim reflections on glass tiles",
+                                    checked = config.specularBorders,
+                                    onCheckedChange = { c -> onUpdateConfig { it.copy(specularBorders = c) } }
+                                )
+                            }
+                        }
+
+                        item {
+                            StudioSectionCard(config = config, title = "Home Layout & Folders") {
+                                StudioToggleRow(
+                                    title = "Auto-Group iOS Home Folders",
+                                    subtitle = "Organize Google, Communications, Media & more on Home",
+                                    checked = config.autoGroupHomeFolders,
+                                    onCheckedChange = { c -> onUpdateConfig { it.copy(autoGroupHomeFolders = c) } }
+                                )
+                                FilledTonalButton(
+                                    onClick = onRebuildFolders,
+                                    modifier = Modifier.fillMaxWidth().testTag("studio_rebuild_folders_button")
+                                ) {
+                                    Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.size(8.dp))
+                                    Text("Organize All Apps into iOS Folders")
+                                }
+                            }
+                        }
+
+                        item {
+                            StudioSectionCard(config = config, title = "Curated Aesthetic Packs") {
+                                AestheticThemePack.entries.forEach { pack ->
+                                    val selected = config.activeThemePack == pack
                                     Surface(
-                                        onClick = { onApplyPreset(preset) },
+                                        onClick = { onApplyThemePack(pack) },
                                         shape = RoundedCornerShape(20.dp),
                                         color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.White.copy(alpha = 0.06f),
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .testTag("studio_preset_${preset.name}")
+                                            .testTag("studio_theme_pack_${pack.name}")
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(14.dp),
@@ -202,8 +354,8 @@ fun CustomizationStudioSheet(
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
-                                                Text(preset.title, style = MaterialTheme.typography.titleMedium, color = Color.White)
-                                                Text(preset.subtitle, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.72f))
+                                                Text(pack.title, style = MaterialTheme.typography.titleMedium, color = Color.White)
+                                                Text(pack.subtitle, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.72f))
                                             }
                                             if (selected) {
                                                 Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
@@ -215,13 +367,74 @@ fun CustomizationStudioSheet(
                         }
 
                         item {
-                            StudioSectionCard(config = config, title = "System Accent Palette") {
+                            StudioSectionCard(config = config, title = "OS Architecture Blend") {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OsBlendPreset.entries.forEach { preset ->
+                                        FilterChip(
+                                            selected = config.blendPreset == preset,
+                                            onClick = { onApplyPreset(preset) },
+                                            label = { Text(preset.title) },
+                                            shape = CircleShape,
+                                            modifier = Modifier.testTag("studio_preset_${preset.name}")
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        item {
+                            StudioSectionCard(config = config, title = "Color Theme & Wallpaper Match") {
+                                StudioToggleRow(
+                                    title = "Auto-Detect from Wallpaper",
+                                    subtitle = "Extract primary & secondary colors automatically from your current wallpaper",
+                                    checked = config.autoMatchWallpaperColors,
+                                    onCheckedChange = { enabled ->
+                                        onUpdateConfig { it.copy(autoMatchWallpaperColors = enabled) }
+                                    }
+                                )
+                                if (config.autoMatchWallpaperColors && config.extractedPrimaryColor != null) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.padding(bottom = 4.dp)
+                                    ) {
+                                        Text(
+                                            "Detected palette:",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = Color.White.copy(alpha = 0.72f)
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(config.extractedPrimaryColor))
+                                                .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape)
+                                        )
+                                        config.extractedSecondaryColor?.let { sec ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(16.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color(sec))
+                                                    .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape)
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    "Or choose a custom color theme:",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     AccentTheme.entries.forEach { accent ->
                                         val swatchColor = when (accent) {
+                                            AccentTheme.SEPIA_BRONZE -> SepiaBronze
+                                            AccentTheme.CRIMSON_GOLD -> AntiqueGoldLight
+                                            AccentTheme.OCHRE_AMBER -> OchreAmber
                                             AccentTheme.AURORA_CYAN -> AuroraCyan
                                             AccentTheme.SAPPHIRE_BLUE -> SapphireBlue
                                             AccentTheme.SOLAR_CORAL -> SolarCoral
@@ -230,9 +443,16 @@ fun CustomizationStudioSheet(
                                             AccentTheme.OBSIDIAN_MONO -> ObsidianMono
                                             AccentTheme.DYNAMIC_SYSTEM -> MaterialTheme.colorScheme.primary
                                         }
-                                        val selected = config.accentTheme == accent
+                                        val selected = !config.autoMatchWallpaperColors && config.accentTheme == accent
                                         Surface(
-                                            onClick = { onUpdateConfig { it.copy(accentTheme = accent) } },
+                                            onClick = {
+                                                onUpdateConfig {
+                                                    it.copy(
+                                                        accentTheme = accent,
+                                                        autoMatchWallpaperColors = false
+                                                    )
+                                                }
+                                            },
                                             shape = CircleShape,
                                             color = if (selected) swatchColor.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.07f),
                                             modifier = Modifier.testTag("studio_accent_${accent.name}")
@@ -242,12 +462,7 @@ fun CustomizationStudioSheet(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(14.dp)
-                                                        .clip(CircleShape)
-                                                        .background(swatchColor)
-                                                )
+                                                Box(modifier = Modifier.size(14.dp).clip(CircleShape).background(swatchColor))
                                                 Text(accent.title, style = MaterialTheme.typography.labelMedium, color = Color.White)
                                             }
                                         }
@@ -255,15 +470,147 @@ fun CustomizationStudioSheet(
                                 }
                             }
                         }
+                    }
+
+                    StudioTab.WIDGETS -> {
+                        item {
+                            StudioSectionCard(config = config, title = "Custom Image Widgets (${config.customWidgets.size})") {
+                                Text(
+                                    text = "Add personal photos or curated paintings as resizable widgets directly on your Home screen.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color.White.copy(alpha = 0.75f)
+                                )
+                                Button(
+                                    onClick = { onOpenAddWidget(null) },
+                                    modifier = Modifier.fillMaxWidth().testTag("studio_add_custom_widget_button")
+                                ) {
+                                    Icon(Icons.Rounded.AddPhotoAlternate, null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.size(8.dp))
+                                    Text("Add New Image Widget")
+                                }
+
+                                config.customWidgets.forEach { widget ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .background(Color.White.copy(alpha = 0.06f))
+                                            .padding(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        CustomPhotoWidgetCard(
+                                            widget = widget,
+                                            isEditMode = false,
+                                            onClick = { onOpenAddWidget(widget) },
+                                            onRemove = { onRemoveCustomWidget(widget.id) },
+                                            modifier = Modifier.size(56.dp)
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = widget.caption.ifBlank {
+                                                    if (widget.imagePath != null) "Custom Phone Photo"
+                                                    else widget.curatedArtwork.title
+                                                },
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = Color.White
+                                            )
+                                            Text(
+                                                text = "${widget.frameStyle.title} • ${widget.sizeSpan.title}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        IconButton(onClick = { onOpenAddWidget(widget) }) {
+                                            Icon(Icons.Rounded.Edit, contentDescription = "Edit widget", tint = Color.White)
+                                        }
+                                        IconButton(onClick = { onRemoveCustomWidget(widget.id) }) {
+                                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove widget", tint = MaterialTheme.colorScheme.error)
+                                        }
+                                    }
+                                }
+                            }
+                        }
 
                         item {
-                            FilledTonalButton(
-                                onClick = onOpenDefaultLauncher,
-                                modifier = Modifier.fillMaxWidth().testTag("studio_default_launcher")
-                            ) {
-                                Icon(Icons.Rounded.Home, null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.size(8.dp))
-                                Text("Set Aether as Default Home Launcher")
+                            StudioSectionCard(config = config, title = "Home Widget Suite") {
+                                StudioToggleRow(
+                                    title = "Show Aesthetic Home Widgets",
+                                    subtitle = "Display artwork frames, calendar, battery ring & moon widgets on Home",
+                                    checked = config.showHomeWidgets,
+                                    onCheckedChange = { c -> onUpdateConfig { it.copy(showHomeWidgets = c) } }
+                                )
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    HomeWidgetPreset.entries.forEach { preset ->
+                                        FilterChip(
+                                            selected = config.homeWidgetPreset == preset,
+                                            onClick = { onUpdateConfig { it.copy(homeWidgetPreset = preset, showHomeWidgets = true) } },
+                                            label = { Text(preset.title) },
+                                            shape = CircleShape
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        item {
+                            StudioSectionCard(config = config, title = "Frame & Calendar Styling") {
+                                Text("Photo Frame Geometry", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    PhotoWidgetFrameStyle.entries.forEach { fs ->
+                                        FilterChip(
+                                            selected = config.photoWidgetFrameStyle == fs,
+                                            onClick = { onUpdateConfig { it.copy(photoWidgetFrameStyle = fs) } },
+                                            label = { Text(fs.title) },
+                                            shape = CircleShape
+                                        )
+                                    }
+                                }
+                                Text("Calendar Aesthetic", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    CalendarWidgetStyle.entries.forEach { cs ->
+                                        FilterChip(
+                                            selected = config.calendarWidgetStyle == cs,
+                                            onClick = { onUpdateConfig { it.copy(calendarWidgetStyle = cs) } },
+                                            label = { Text(cs.title) },
+                                            shape = CircleShape
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        item {
+                            StudioSectionCard(config = config, title = "Curated Painting & Custom Photo") {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    CuratedArtwork.entries.forEach { art ->
+                                        FilterChip(
+                                            selected = config.selectedArtwork == art && config.customWidgetPhotoPath == null,
+                                            onClick = { onUpdateConfig { it.copy(selectedArtwork = art, customWidgetPhotoPath = null) } },
+                                            label = { Text(art.title) },
+                                            shape = CircleShape
+                                        )
+                                    }
+                                    FilledTonalButton(
+                                        onClick = {
+                                            widgetPhotoPickerLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                            )
+                                        }
+                                    ) {
+                                        Icon(Icons.Rounded.PhotoLibrary, null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.size(6.dp))
+                                        Text("Pick Widget Photo")
+                                    }
+                                }
+
+                                OutlinedTextField(
+                                    value = config.dailyQuote,
+                                    onValueChange = { q -> onUpdateConfig { it.copy(dailyQuote = q) } },
+                                    label = { Text("Parchment Daily Quote") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    maxLines = 2
+                                )
                             }
                         }
                     }
@@ -275,14 +622,9 @@ fun CustomizationStudioSheet(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    listOf(
-                                        WallpaperPreset.AURORA_GLASS,
-                                        WallpaperPreset.OBSIDIAN_PRISM,
-                                        WallpaperPreset.SOLAR_SILK
-                                    ).forEach { wp ->
-                                        val selected = config.wallpaperPreset == wp
+                                    WallpaperPreset.entries.filter { it != WallpaperPreset.CUSTOM_PHOTO }.forEach { wp ->
                                         FilterChip(
-                                            selected = selected,
+                                            selected = config.wallpaperPreset == wp,
                                             onClick = { onUpdateConfig { it.copy(wallpaperPreset = wp) } },
                                             label = { Text(wp.title) },
                                             shape = CircleShape
@@ -290,7 +632,7 @@ fun CustomizationStudioSheet(
                                     }
                                     FilledTonalButton(
                                         onClick = {
-                                            photoPickerLauncher.launch(
+                                            wallpaperPickerLauncher.launch(
                                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                             )
                                         },
@@ -298,14 +640,32 @@ fun CustomizationStudioSheet(
                                     ) {
                                         Icon(Icons.Rounded.PhotoLibrary, null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.size(6.dp))
-                                        Text("Choose Photo")
+                                        Text("Choose Phone Photo")
                                     }
                                 }
+
+                                Spacer(modifier = Modifier.height(4.dp))
+
+                                OutlinedButton(
+                                    onClick = onSyncSystemWallpaper,
+                                    modifier = Modifier.fillMaxWidth().testTag("studio_sync_system_wallpaper")
+                                ) {
+                                    Icon(Icons.Rounded.Wallpaper, null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.size(8.dp))
+                                    Text("Set as Android System Wallpaper")
+                                }
+
+                                StudioToggleRow(
+                                    title = "Auto-Match Theme Colors",
+                                    subtitle = "Sync accent colors automatically to this wallpaper",
+                                    checked = config.autoMatchWallpaperColors,
+                                    onCheckedChange = { c -> onUpdateConfig { it.copy(autoMatchWallpaperColors = c) } }
+                                )
                             }
                         }
 
                         item {
-                            StudioSectionCard(config = config, title = "Glass & Depth Engine") {
+                            StudioSectionCard(config = config, title = "Liquid Glass & Depth Engine") {
                                 StudioSliderRow(
                                     label = "Liquid Glass Frost",
                                     valueText = "${(config.glassIntensity * 100).toInt()}%",
@@ -345,7 +705,7 @@ fun CustomizationStudioSheet(
 
                     StudioTab.ICONS_GRID -> {
                         item {
-                            StudioSectionCard(config = config, title = "Icon Shape & Aesthetic") {
+                            StudioSectionCard(config = config, title = "Icon Shape & Rendering") {
                                 Text("Icon Geometry", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     IconShapeStyle.entries.forEach { shapeStyle ->
@@ -358,8 +718,7 @@ fun CustomizationStudioSheet(
                                         )
                                     }
                                 }
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text("Icon Rendering", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                Text("iOS 26 Icon Engine", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     IconVisualStyle.entries.forEach { vis ->
                                         FilterChip(
@@ -370,7 +729,6 @@ fun CustomizationStudioSheet(
                                         )
                                     }
                                 }
-                                Spacer(modifier = Modifier.height(4.dp))
                                 Text("Icon Size", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     IconSizeOption.entries.forEach { sizeOpt ->
@@ -407,7 +765,7 @@ fun CustomizationStudioSheet(
                                 )
                                 StudioToggleRow(
                                     title = "Show Bottom Dock",
-                                    subtitle = "Pin up to 5 favorite apps on the dock",
+                                    subtitle = "Pin favorite apps + 2x2 App Library folder on dock",
                                     checked = config.showDock,
                                     onCheckedChange = { c -> onUpdateConfig { it.copy(showDock = c) } }
                                 )
@@ -423,7 +781,7 @@ fun CustomizationStudioSheet(
 
                     StudioTab.CLOCK_ISLAND -> {
                         item {
-                            StudioSectionCard(config = config, title = "Hero Depth Clock") {
+                            StudioSectionCard(config = config, title = "Clock Typography & Lock Screen") {
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     ClockStyle.entries.forEach { cs ->
                                         FilterChip(
@@ -436,7 +794,7 @@ fun CustomizationStudioSheet(
                                 }
                                 StudioToggleRow(
                                     title = "24-Hour Format",
-                                    subtitle = "Display 24-hour time in status bar and hero clock",
+                                    subtitle = "Display 24-hour time in status bar, lock screen & home clock",
                                     checked = config.use24HourClock,
                                     onCheckedChange = { c -> onUpdateConfig { it.copy(use24HourClock = c) } }
                                 )
@@ -446,6 +804,14 @@ fun CustomizationStudioSheet(
                                     checked = config.showDynamicIsland,
                                     onCheckedChange = { c -> onUpdateConfig { it.copy(showDynamicIsland = c) } }
                                 )
+                                FilledTonalButton(
+                                    onClick = onOpenLockScreen,
+                                    modifier = Modifier.fillMaxWidth().testTag("studio_preview_lock_screen")
+                                ) {
+                                    Icon(Icons.Rounded.Lock, null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.size(8.dp))
+                                    Text("Preview iOS 26 Lock Screen")
+                                }
                             }
                         }
                     }
@@ -522,6 +888,7 @@ fun CustomizationStudioSheet(
 @Composable
 private fun StudioLivePreviewCard(config: LauncherConfig) {
     val clockFont = when (config.clockStyle) {
+        ClockStyle.RENAISSANCE_ITALIC -> CormorantGaramondFamily
         ClockStyle.EDITORIAL_SERIF -> PlayfairDisplayFamily
         ClockStyle.MODERN_GEOMETRIC -> PlusJakartaSansFamily
         ClockStyle.BOLD_EXPRESSIVE -> SpaceGroteskFamily
@@ -543,14 +910,15 @@ private fun StudioLivePreviewCard(config: LauncherConfig) {
         ) {
             Column {
                 Text(
-                    text = if (config.use24HourClock) "13:46" else "1:46",
+                    text = if (config.use24HourClock) "14:49" else "2:49",
                     fontFamily = clockFont,
                     fontWeight = FontWeight.Bold,
+                    fontStyle = if (config.clockStyle == ClockStyle.RENAISSANCE_ITALIC) FontStyle.Italic else FontStyle.Normal,
                     fontSize = 36.sp,
                     color = Color.White
                 )
                 Text(
-                    text = "${config.blendPreset.title} • ${config.iconShape.title}",
+                    text = "${config.activeThemePack.title} • ${config.iconVisualStyle.title}",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -581,12 +949,7 @@ private fun StudioLivePreviewCard(config: LauncherConfig) {
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(16.dp))
                         }
                     }
                 }
@@ -608,10 +971,7 @@ private fun StudioSectionCard(
         blendPreset = config.blendPreset,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = Color.White)
             content()
         }

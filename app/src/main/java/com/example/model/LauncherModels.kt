@@ -1,6 +1,7 @@
 package com.example.model
 
 import androidx.compose.ui.graphics.ImageBitmap
+import java.util.UUID
 
 enum class OsBlendPreset(val title: String, val subtitle: String) {
     HYBRID_FUSION("Hybrid Fusion", "iOS 26 Liquid Glass + Android 16 Expressive"),
@@ -8,39 +9,119 @@ enum class OsBlendPreset(val title: String, val subtitle: String) {
     MATERIAL_EXPRESSIVE("Android 16 M3", "Dynamic tonal pills & expressive geometry")
 }
 
+enum class AestheticThemePack(val title: String, val subtitle: String) {
+    ORIGIN_IOS_FUSION("Orion 6 × iOS 26", "Vivid liquid glass, full-color squircles & Smart Search"),
+    SEPIA_RENAISSANCE("Sepia Renaissance", "Clear glass widgets, lunar card & warm bronze oil art"),
+    CRIMSON_VELVET("Crimson Velvet", "Dark damask, gilded gold frames & parchment serif"),
+    OCHRE_FRESCO("Ochre Fresco", "Baroque ceiling art, scalloped flower frames & amber tint"),
+    AURORA_GLASS("Aurora Glass", "iOS 26 iridescent cyan glass & spatial depth"),
+    MATERIAL_EXPRESSIVE("Material Expressive", "Android 16 tonal pill surfaces & dynamic colors")
+}
+
 enum class WallpaperPreset(val title: String) {
+    SEPIA_RENAISSANCE("Sepia Bronze"),
+    CRIMSON_VELVET("Crimson Velvet"),
+    OCHRE_FRESCO("Ochre Fresco"),
     AURORA_GLASS("Aurora Glass"),
     OBSIDIAN_PRISM("Obsidian Prism"),
     SOLAR_SILK("Solar Silk"),
     CUSTOM_PHOTO("Custom Photo")
 }
 
+enum class CuratedArtwork(val title: String) {
+    OPHELIA("Ophelia"),
+    CREATION_HANDS("Creation"),
+    SUNBEAMS("Sunbeams"),
+    CRIMSON_SWANS("Velvet Swans"),
+    GILDED_ROSES("Crimson Roses"),
+    GILDED_LANDSCAPE("Pastoral"),
+    FRESCO_CLOUDS("Heavenly Clouds"),
+    BAROQUE_ANGEL("Baroque Embrace")
+}
+
+enum class PhotoWidgetFrameStyle(val title: String) {
+    FROSTED_CARD("Clear Glass"),
+    GILDED_GOLD("Gilded Frame"),
+    SCALLOPED_FLOWER("Flower Scallop"),
+    CAPSULE_PILL("Expressive Pill")
+}
+
+enum class WidgetSizeSpan(val title: String) {
+    COMPACT_1X1("Square"),
+    WIDE_2X1("Wide Banner"),
+    FEATURED_2X2("Large Frame")
+}
+
+data class CustomPhotoWidget(
+    val id: String = UUID.randomUUID().toString(),
+    val imagePath: String? = null,
+    val curatedArtwork: CuratedArtwork = CuratedArtwork.OPHELIA,
+    val frameStyle: PhotoWidgetFrameStyle = PhotoWidgetFrameStyle.FROSTED_CARD,
+    val sizeSpan: WidgetSizeSpan = WidgetSizeSpan.COMPACT_1X1,
+    val caption: String = ""
+)
+
+data class HomeFolder(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val packages: List<String> = emptyList()
+)
+
+enum class GlassTintEffect(val title: String) {
+    ORION_BLUE("Orion Blue"),
+    SAPPHIRE("Sapphire"),
+    AMBER_GOLD("Warm Amber"),
+    ROSE_QUARTZ("Rose Frost"),
+    WALLPAPER_MATCH("Wallpaper Match"),
+    NEUTRAL_FROST("Pure Crystal")
+}
+
+enum class CalendarWidgetStyle(val title: String) {
+    LIQUID_GLASS("iOS 26 Glass"),
+    VINTAGE_PARCHMENT("Parchment")
+}
+
+enum class HomeWidgetPreset(val title: String) {
+    ORIGIN_ATOMIC("Orion 6 Atomic Bar"),
+    RENAISSANCE_SUITE("Gallery + Calendar + Ring"),
+    BAROQUE_EDITORIAL("Quote + Framed Art + Calendar"),
+    FRESCO_EXPRESSIVE("Scalloped Art + Pill Frame"),
+    MINIMAL_CLOCK("Clean Clock Only")
+}
+
 enum class IconShapeStyle(val title: String) {
     SQUIRCLE("Squircle"),
     CIRCLE("Circle"),
+    SCALLOPED("Flower"),
     PEBBLE("Pebble"),
     ROUNDED_SQUARE("Soft Square")
 }
 
 enum class IconVisualStyle(val title: String) {
-    ORIGINAL("Original"),
-    LIQUID_GLASS("Liquid Glass"),
-    MONOCHROME_TONAL("Material Tonal")
+    RADIANT_GLASS("Orion Crystal"),
+    CLEAR_GLASS("iOS 26 Clear"),
+    TINTED_MONOCHROME("Tinted Mono"),
+    VINTAGE_GOLD("Gilded Frame"),
+    ORIGINAL("Original")
 }
 
 enum class IconSizeOption(val title: String, val sizeDp: Int) {
     COMPACT("Compact", 50),
-    STANDARD("Standard", 58),
-    LARGE("Large", 66)
+    STANDARD("Standard", 56),
+    LARGE("Large", 64)
 }
 
 enum class ClockStyle(val title: String) {
-    MODERN_GEOMETRIC("Geometric"),
+    RENAISSANCE_ITALIC("Renaissance"),
     EDITORIAL_SERIF("Editorial Serif"),
-    BOLD_EXPRESSIVE("Expressive")
+    BOLD_EXPRESSIVE("Expressive"),
+    MODERN_GEOMETRIC("Geometric")
 }
 
 enum class AccentTheme(val title: String) {
+    SEPIA_BRONZE("Sepia"),
+    CRIMSON_GOLD("Crimson"),
+    OCHRE_AMBER("Ochre"),
     AURORA_CYAN("Aurora"),
     SAPPHIRE_BLUE("Sapphire"),
     SOLAR_CORAL("Coral"),
@@ -61,6 +142,7 @@ enum class GestureAction(val title: String) {
     CONTROL_CENTER("Control Center"),
     SPOTLIGHT_SEARCH("Spotlight Search"),
     APP_DRAWER("App Drawer"),
+    LOCK_SCREEN("Lock Screen"),
     TOGGLE_FOCUS("Cycle Focus Mode"),
     CUSTOMIZATION_STUDIO("System Studio")
 }
@@ -87,7 +169,7 @@ data class AppEntry(
 }
 
 data class DeviceTelemetry(
-    val batteryPercent: Int = 84,
+    val batteryPercent: Int = 85,
     val isCharging: Boolean = false,
     val storageUsedGb: Float = 42.5f,
     val storageTotalGb: Float = 128f,
@@ -100,17 +182,23 @@ data class DeviceTelemetry(
 )
 
 data class LauncherConfig(
+    val activeThemePack: AestheticThemePack = AestheticThemePack.ORIGIN_IOS_FUSION,
     val blendPreset: OsBlendPreset = OsBlendPreset.HYBRID_FUSION,
     val wallpaperPreset: WallpaperPreset = WallpaperPreset.AURORA_GLASS,
     val customWallpaperPath: String? = null,
+    val liquidGlassEnabled: Boolean = true,
+    val animationsEnabled: Boolean = true,
+    val blurEnabled: Boolean = true,
+    val blueGlassEffect: Boolean = true,
+    val glassTintEffect: GlassTintEffect = GlassTintEffect.ORION_BLUE,
     val wallpaperBlurDp: Float = 0f,
-    val wallpaperDimAlpha: Float = 0.16f,
+    val wallpaperDimAlpha: Float = 0.04f,
     val wallpaperParallax: Boolean = true,
-    val glassIntensity: Float = 0.65f,
+    val glassIntensity: Float = 0.78f,
     val specularBorders: Boolean = true,
     val gridColumns: Int = 4,
     val iconShape: IconShapeStyle = IconShapeStyle.SQUIRCLE,
-    val iconVisualStyle: IconVisualStyle = IconVisualStyle.ORIGINAL,
+    val iconVisualStyle: IconVisualStyle = IconVisualStyle.RADIANT_GLASS,
     val iconSize: IconSizeOption = IconSizeOption.STANDARD,
     val showAppLabels: Boolean = true,
     val showDock: Boolean = true,
@@ -118,24 +206,40 @@ data class LauncherConfig(
     val clockStyle: ClockStyle = ClockStyle.BOLD_EXPRESSIVE,
     val use24HourClock: Boolean = false,
     val showDynamicIsland: Boolean = true,
+    val showHomeWidgets: Boolean = true,
+    val homeWidgetPreset: HomeWidgetPreset = HomeWidgetPreset.ORIGIN_ATOMIC,
+    val photoWidgetFrameStyle: PhotoWidgetFrameStyle = PhotoWidgetFrameStyle.FROSTED_CARD,
+    val calendarWidgetStyle: CalendarWidgetStyle = CalendarWidgetStyle.LIQUID_GLASS,
+    val selectedArtwork: CuratedArtwork = CuratedArtwork.OPHELIA,
+    val customWidgetPhotoPath: String? = null,
+    val customWidgets: List<CustomPhotoWidget> = emptyList(),
+    val dailyQuote: String = "Happy Every Day — Live in your own confidence",
     val accentTheme: AccentTheme = AccentTheme.AURORA_CYAN,
+    val autoMatchWallpaperColors: Boolean = true,
+    val extractedPrimaryColor: Long? = null,
+    val extractedSecondaryColor: Long? = null,
     val activeFocusMode: FocusMode = FocusMode.PERSONAL,
     val swipeDownAction: GestureAction = GestureAction.SPOTLIGHT_SEARCH,
-    val doubleTapAction: GestureAction = GestureAction.TOGGLE_FOCUS,
+    val doubleTapAction: GestureAction = GestureAction.LOCK_SCREEN,
     val hapticsEnabled: Boolean = true,
-    val screenBrightness: Float = -1f, // -1f = system default
+    val screenBrightness: Float = -1f,
+    val autoGroupHomeFolders: Boolean = true,
+    val homeFolders: List<HomeFolder> = emptyList(),
     val pinnedHomePackages: List<String> = emptyList(),
     val dockPackages: List<String> = emptyList(),
     val hiddenPackages: Set<String> = emptySet(),
     val customLabels: Map<String, String> = emptyMap(),
+    val appLaunchCounts: Map<String, Int> = emptyMap(),
+    val recentSearches: List<String> = emptyList(),
     val quickNote: String = "Tap to jot a quick focus note or reminder…"
 )
 
 enum class StudioTab(val title: String) {
-    PRESETS("Presets"),
+    PRESETS("Aether Hub"),
+    WIDGETS("Widgets"),
     GLASS_WALL("Wallpaper"),
     ICONS_GRID("Icons & Grid"),
-    CLOCK_ISLAND("Clock & Island"),
+    CLOCK_ISLAND("Clock & Lock"),
     GESTURES_APPS("Gestures")
 }
 
@@ -155,16 +259,22 @@ data class LauncherUiState(
     val telemetry: DeviceTelemetry = DeviceTelemetry(),
     val timerState: FocusTimerState = FocusTimerState(),
     val isLoadingApps: Boolean = true,
+    val showLockScreen: Boolean = false,
     val isIslandExpanded: Boolean = false,
     val showAppDrawer: Boolean = false,
     val showControlCenter: Boolean = false,
     val showSpotlight: Boolean = false,
     val showCustomizationStudio: Boolean = false,
+    val showAddWidgetDialog: Boolean = false,
+    val editingWidget: CustomPhotoWidget? = null,
+    val expandedFolder: HomeFolder? = null,
     val studioTab: StudioTab = StudioTab.PRESETS,
     val searchQuery: String = "",
     val selectedDrawerCategory: AppCategory? = null,
     val contextMenuApp: AppEntry? = null,
     val renameTargetApp: AppEntry? = null,
     val isHomeEditMode: Boolean = false,
+    val isDefaultLauncher: Boolean = false,
+    val defaultLauncherPromptDismissed: Boolean = false,
     val statusBannerMessage: String? = null
 )
