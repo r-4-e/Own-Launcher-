@@ -17,7 +17,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -215,22 +214,10 @@ class MainActivity : ComponentActivity() {
                 uiState.renameTargetApp != null ||
                 uiState.isHomeEditMode
 
-            val targetBlur = if (
-                uiState.config.blurEnabled && (
-                    uiState.showControlCenter ||
-                        uiState.showSpotlight ||
-                        uiState.showCustomizationStudio ||
-                        uiState.showAddWidgetDialog ||
-                        uiState.showCreateFolderDialog ||
-                        uiState.expandedFolder != null
-                    )
-            ) 14.dp else 0.dp
-
-            val extraBlurDp by animateDpAsState(
-                targetValue = targetBlur,
-                animationSpec = tween(durationMillis = if (uiState.config.animationsEnabled) 260 else 0),
-                label = "overlay_backdrop_blur"
-            )
+            val extraBlurDp = 0.dp
+            val cachedMathResult = remember(uiState.searchQuery) {
+                viewModel.evaluateQuickMath(uiState.searchQuery)
+            }
 
             BackHandler(enabled = hasActiveOverlay) {
                 when {
@@ -316,7 +303,7 @@ class MainActivity : ComponentActivity() {
                             onOpenSystemSettings = viewModel::openSystemSettings,
                             onRequestDefaultLauncher = requestDefaultLauncher,
                             onDismissDefaultLauncherPrompt = viewModel::dismissDefaultLauncherPrompt,
-                            mathResult = viewModel.evaluateQuickMath(uiState.searchQuery),
+                            mathResult = cachedMathResult,
                             onSearchQueryChange = viewModel::updateSearchQuery,
                             onWebSearch = viewModel::searchWeb,
                             onMapsSearch = viewModel::searchMaps,
@@ -362,7 +349,7 @@ class MainActivity : ComponentActivity() {
                         ) {
                             SpotlightSearchOverlay(
                                 uiState = uiState,
-                                mathResult = viewModel.evaluateQuickMath(uiState.searchQuery),
+                                mathResult = cachedMathResult,
                                 onQueryChange = viewModel::updateSearchQuery,
                                 onLaunchApp = viewModel::launchApp,
                                 onLongPressApp = viewModel::showContextMenu,
@@ -626,7 +613,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        viewModel.refreshApps()
+        viewModel.refreshAppsIfStale()
         viewModel.refreshDefaultLauncherStatus()
         viewModel.refreshTelemetryNow()
         viewModel.refreshLiveActivityNow()

@@ -1,5 +1,6 @@
 package com.example.model
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
 import java.util.UUID
 
@@ -94,6 +95,7 @@ enum class WidgetSizeSpan(val title: String, val spanCols: Int, val spanRows: In
     }
 }
 
+@Immutable
 data class CustomPhotoWidget(
     val id: String = UUID.randomUUID().toString(),
     val widgetType: HomeWidgetType = HomeWidgetType.PHOTO,
@@ -111,6 +113,7 @@ data class CustomPhotoWidget(
     val clockVariant: ClockWidgetVariant = ClockWidgetVariant.STACKED_BOLD
 )
 
+@Immutable
 data class HostedAppWidget(
     val appWidgetId: Int,
     val providerPackage: String = "",
@@ -120,6 +123,7 @@ data class HostedAppWidget(
     val orderIndex: Int = 0
 )
 
+@Immutable
 data class HomeFolder(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
@@ -229,6 +233,7 @@ enum class AppCategory(val title: String) {
     SYSTEM("System")
 }
 
+@Immutable
 data class AppEntry(
     val packageName: String,
     val activityName: String,
@@ -241,6 +246,7 @@ data class AppEntry(
     val key: String get() = packageName
 }
 
+@Immutable
 data class DeviceTelemetry(
     val batteryPercent: Int = 85,
     val isCharging: Boolean = false,
@@ -254,6 +260,7 @@ data class DeviceTelemetry(
     val torchEnabled: Boolean = false
 )
 
+@Immutable
 data class LiveSystemActivity(
     val isCallActive: Boolean = false,
     val callLabel: String = "",
@@ -268,6 +275,7 @@ data class LiveSystemActivity(
     val notificationCounts: Map<String, Int> = emptyMap()
 )
 
+@Immutable
 data class LauncherConfig(
     val activeThemePack: AestheticThemePack = AestheticThemePack.ORIGIN_IOS_FUSION,
     val blendPreset: OsBlendPreset = OsBlendPreset.HYBRID_FUSION,
@@ -347,6 +355,7 @@ enum class StudioTab(val title: String) {
     GESTURES_APPS("Gestures")
 }
 
+@Immutable
 data class FocusTimerState(
     val isRunning: Boolean = false,
     val remainingSeconds: Int = 25 * 60,
@@ -356,6 +365,7 @@ data class FocusTimerState(
     val trackArtist: String = "Spatial Focus Mix"
 )
 
+@Immutable
 data class LauncherUiState(
     val config: LauncherConfig = LauncherConfig(),
     val allApps: List<AppEntry> = emptyList(),

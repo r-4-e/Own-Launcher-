@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontStyle
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.model.CalendarWidgetStyle
 import com.example.model.CuratedArtwork
@@ -269,6 +271,16 @@ fun resolveWidgetFrameShape(frameStyle: PhotoWidgetFrameStyle): Shape = when (fr
     PhotoWidgetFrameStyle.CAPSULE_PILL -> CircleShape
 }
 
+private val GildedFrameBorderBrush = Brush.linearGradient(
+    listOf(AntiqueGoldLight, AntiqueGoldDark, AntiqueGoldLight, Color(0xFF5D4015))
+)
+private val ParchmentCalendarBrush = Brush.linearGradient(
+    listOf(ParchmentCream, Color(0xFFE3D3B8), Color(0xFFDFCCB0))
+)
+private val ParchmentQuoteBrush = Brush.linearGradient(
+    listOf(ParchmentCream, Color(0xFFE5D7C0))
+)
+
 @Composable
 private fun frameDecorationModifier(frameStyle: PhotoWidgetFrameStyle): Modifier {
     val shape = resolveWidgetFrameShape(frameStyle)
@@ -278,9 +290,7 @@ private fun frameDecorationModifier(frameStyle: PhotoWidgetFrameStyle): Modifier
             .background(Color(0xFF2B1C0E))
             .border(
                 width = 4.dp,
-                brush = Brush.linearGradient(
-                    listOf(AntiqueGoldLight, AntiqueGoldDark, AntiqueGoldLight, Color(0xFF5D4015))
-                ),
+                brush = GildedFrameBorderBrush,
                 shape = shape
             )
             .padding(5.dp)
@@ -305,9 +315,12 @@ fun ArtFramePhotoWidget(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val customFile = if (overrideArtwork == null) {
-        config.customWidgetPhotoPath?.let { File(it) }?.takeIf { it.exists() }
-    } else null
+    val context = LocalContext.current
+    val customFile = remember(overrideArtwork, config.customWidgetPhotoPath) {
+        if (overrideArtwork == null) {
+            config.customWidgetPhotoPath?.let { File(it) }?.takeIf { it.exists() }
+        } else null
+    }
 
     val artRes = resolveArtworkResId(overrideArtwork ?: config.selectedArtwork)
     val shape = resolveWidgetFrameShape(frameStyle)
@@ -320,8 +333,15 @@ fun ArtFramePhotoWidget(
     ) {
         val innerClip = if (frameStyle == PhotoWidgetFrameStyle.GILDED_GOLD) RoundedCornerShape(10.dp) else shape
         if (customFile != null) {
+            val request = remember(customFile, context) {
+                ImageRequest.Builder(context)
+                    .data(customFile)
+                    .size(640)
+                    .crossfade(false)
+                    .build()
+            }
             AsyncImage(
-                model = customFile,
+                model = request,
                 contentDescription = "Curated widget artwork",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().clip(innerClip)
@@ -456,11 +476,7 @@ fun InteractiveCalendarWidget(
         Box(
             modifier = modifier
                 .clip(RoundedCornerShape(22.dp))
-                .background(
-                    Brush.linearGradient(
-                        listOf(ParchmentCream, Color(0xFFE3D3B8), Color(0xFFDFCCB0))
-                    )
-                )
+                .background(ParchmentCalendarBrush)
                 .border(1.dp, AntiqueGoldDark.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
                 .clickable(onClick = onClick)
                 .padding(horizontal = 16.dp, vertical = 14.dp)
@@ -733,11 +749,7 @@ fun ParchmentQuoteWidget(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
-            .background(
-                Brush.linearGradient(
-                    listOf(ParchmentCream, Color(0xFFE5D7C0))
-                )
-            )
+            .background(ParchmentQuoteBrush)
             .border(1.dp, AntiqueGoldDark.copy(alpha = 0.4f), RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 14.dp)

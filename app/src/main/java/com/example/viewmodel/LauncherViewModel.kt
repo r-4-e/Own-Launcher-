@@ -37,6 +37,7 @@ import com.example.model.PhotoWidgetFrameStyle
 import com.example.model.StudioTab
 import com.example.model.WallpaperPreset
 import com.example.model.WidgetSizeSpan
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,6 +45,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -56,6 +58,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private var timerJob: Job? = null
     private var bannerJob: Job? = null
     private var lastKnownAppPages: Set<Int> = setOf(0)
+    private var lastAppsLoadElapsedMs: Long = 0L
 
     init {
         viewModelScope.launch {
@@ -77,17 +80,23 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             while (true) {
                 runCatching {
-                    SystemActivityMonitor.pollDeviceAudioAndCallState(getApplication())
+                    withContext(Dispatchers.IO) {
+                        SystemActivityMonitor.pollDeviceAudioAndCallState(getApplication())
+                    }
                 }
-                delay(1500L)
+                delay(2500L)
             }
         }
     }
 
     fun refreshLiveActivityNow() {
-        runCatching {
-            SystemActivityMonitor.pollDeviceAudioAndCallState(getApplication())
-            AetherFloatingOverlayService.sync(getApplication(), _uiState.value.config.alwaysOnOverlayEnabled)
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    SystemActivityMonitor.pollDeviceAudioAndCallState(getApplication())
+                }
+                AetherFloatingOverlayService.sync(getApplication(), _uiState.value.config.alwaysOnOverlayEnabled)
+            }
         }
     }
 
@@ -110,7 +119,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun refreshAppsIfStale(maxAgeMs: Long = 45_000L) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (_uiState.value.allApps.isEmpty() || now - lastAppsLoadElapsedMs >= maxAgeMs) {
+            refreshApps()
+        }
+    }
+
     fun refreshApps() {
+        lastAppsLoadElapsedMs = android.os.SystemClock.elapsedRealtime()
         viewModelScope.launch {
             val currentLabels = _uiState.value.config.customLabels
             val (apps, icons) = appsRepo.loadInstalledApps(currentLabels)
@@ -508,10 +525,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             while (true) {
                 runCatching {
                     val torchState = _uiState.value.telemetry.torchEnabled
-                    val telemetry = appsRepo.readTelemetry(torchState)
+                    val telemetry = withContext(Dispatchers.IO) { appsRepo.readTelemetry(torchState) }
                     _uiState.update { it.copy(telemetry = telemetry) }
                 }
-                delay(12_000L)
+                delay(15_000L)
             }
         }
     }
@@ -520,7 +537,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             runCatching {
                 val torchState = _uiState.value.telemetry.torchEnabled
-                val telemetry = appsRepo.readTelemetry(torchState)
+                val telemetry = withContext(Dispatchers.IO) { appsRepo.readTelemetry(torchState) }
                 _uiState.update { it.copy(telemetry = telemetry) }
             }
         }

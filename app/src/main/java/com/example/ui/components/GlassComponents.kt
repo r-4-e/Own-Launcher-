@@ -50,7 +50,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -63,6 +62,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.model.AppEntry
 import com.example.model.CuratedArtwork
@@ -92,6 +93,30 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 val LocalAetherVisualConfig = staticCompositionLocalOf { LauncherConfig() }
+
+private val ClearGlassColorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.18f) })
+private val DarkIconsColorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.72f) })
+private val TintedMonoColorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.08f) })
+private val VintageGoldColorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.55f) })
+
+private val IconLabelShadow = Shadow(
+    color = Color(0xC7000000),
+    offset = Offset(0f, 1.5f),
+    blurRadius = 2f
+)
+
+private val RadiantOverlayBrush = Brush.verticalGradient(
+    listOf(Color.White.copy(alpha = 0.20f), Color.Transparent, Color.Transparent)
+)
+private val ClearGlassOverlayBrush = Brush.verticalGradient(
+    listOf(Color.White.copy(alpha = 0.22f), Color.Transparent, Color.Black.copy(alpha = 0.14f))
+)
+private val DarkIconsOverlayBrush = Brush.verticalGradient(
+    listOf(Color.Black.copy(alpha = 0.14f), Color.Black.copy(alpha = 0.28f))
+)
+private val DarkIconsBgBrush = Brush.linearGradient(listOf(Color(0xFF1E222E), Color(0xFF0E1118)))
+private val VintageGoldBorderBrush = Brush.linearGradient(listOf(AntiqueGoldLight, AntiqueGoldDark, AntiqueGoldLight))
+private val ClearGlassBorderBrush = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.60f), Color.White.copy(alpha = 0.16f)))
 
 val ScallopedFlowerShape: Shape = GenericShape { size, _ ->
     val cx = size.width / 2f
@@ -167,9 +192,10 @@ fun LiquidGlassSurface(
         tintColor
     }
 
+    val outlineColor = MaterialTheme.colorScheme.outline
     if (!useGlass) {
         val solidBg = tintedSurface.copy(alpha = 0.88f)
-        val flatBorder = MaterialTheme.colorScheme.outline.copy(alpha = 0.32f)
+        val flatBorder = outlineColor.copy(alpha = 0.32f)
         Box(
             modifier = modifier
                 .clip(shape)
@@ -187,31 +213,47 @@ fun LiquidGlassSurface(
         OsBlendPreset.HYBRID_FUSION -> (0.18f + glassIntensity * 0.22f).coerceIn(0.16f, 0.44f)
     }
 
-    val containerBrush = Brush.linearGradient(
-        colors = listOf(
-            Color.White.copy(alpha = if (blendPreset == OsBlendPreset.MATERIAL_EXPRESSIVE) 0.14f else 0.28f * glassIntensity),
-            tintedSurface.copy(alpha = bgAlpha),
-            effectiveGlow.copy(alpha = (if (visualConfig.blueGlassEffect) 0.22f else 0.14f) * glassIntensity)
-        ),
-        start = Offset.Zero,
-        end = Offset(900f, 900f)
-    )
+    val containerBrush = remember(
+        blendPreset,
+        glassIntensity,
+        tintedSurface,
+        bgAlpha,
+        effectiveGlow,
+        visualConfig.blueGlassEffect
+    ) {
+        Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = if (blendPreset == OsBlendPreset.MATERIAL_EXPRESSIVE) 0.14f else 0.28f * glassIntensity),
+                tintedSurface.copy(alpha = bgAlpha),
+                effectiveGlow.copy(alpha = (if (visualConfig.blueGlassEffect) 0.22f else 0.14f) * glassIntensity)
+            ),
+            start = Offset.Zero,
+            end = Offset(900f, 900f)
+        )
+    }
 
-    val borderBrush = if (specularBorders) {
-        Brush.linearGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.68f),
-                effectiveGlow.copy(alpha = if (visualConfig.blueGlassEffect) 0.55f else 0.38f),
-                Color.White.copy(alpha = 0.22f)
+    val borderBrush = remember(
+        specularBorders,
+        effectiveGlow,
+        visualConfig.blueGlassEffect,
+        outlineColor
+    ) {
+        if (specularBorders) {
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.68f),
+                    effectiveGlow.copy(alpha = if (visualConfig.blueGlassEffect) 0.55f else 0.38f),
+                    Color.White.copy(alpha = 0.22f)
+                )
             )
-        )
-    } else {
-        Brush.linearGradient(
-            colors = listOf(
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.40f),
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
+        } else {
+            Brush.linearGradient(
+                colors = listOf(
+                    outlineColor.copy(alpha = 0.40f),
+                    outlineColor.copy(alpha = 0.18f)
+                )
             )
-        )
+        }
     }
 
     Box(
@@ -231,37 +273,59 @@ fun WallpaperBackdrop(
     extraBlurDp: Dp = 0.dp,
     modifier: Modifier = Modifier
 ) {
+    WallpaperBackdrop(
+        config = config,
+        parallaxProvider = { parallaxProgress },
+        extraBlurDp = extraBlurDp,
+        modifier = modifier
+    )
+}
+
+@Composable
+fun WallpaperBackdrop(
+    config: LauncherConfig,
+    parallaxProvider: () -> Float,
+    extraBlurDp: Dp = 0.dp,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
     val totalBlur = if (config.blurEnabled) {
         (config.wallpaperBlurDp.dp + extraBlurDp).coerceAtLeast(0.dp)
     } else {
         0.dp
     }
-    val parallaxShiftX = if (config.wallpaperParallax) -parallaxProgress * 36f else 0f
 
     val blurModifier = if (totalBlur > 0.5.dp) Modifier.blur(totalBlur) else Modifier
+    val parallaxEnabled = config.wallpaperParallax
     val transformModifier = Modifier
         .fillMaxSize()
         .graphicsLayer {
-            scaleX = if (config.wallpaperParallax) 1.12f else 1.02f
-            scaleY = if (config.wallpaperParallax) 1.12f else 1.02f
-            translationX = parallaxShiftX
+            val scale = if (parallaxEnabled) 1.12f else 1.02f
+            scaleX = scale
+            scaleY = scale
+            translationX = if (parallaxEnabled) -parallaxProvider() * 32f else 0f
         }
         .then(blurModifier)
 
     Box(modifier = modifier.fillMaxSize().background(Color(0xFF0A0806))) {
-        val customFile = config.customWallpaperPath?.let { File(it) }?.takeIf { it.exists() }
+        val customFile = remember(config.customWallpaperPath) {
+            config.customWallpaperPath?.let { File(it) }?.takeIf { it.exists() }
+        }
         Crossfade(
-            targetState = Triple(config.wallpaperPreset, config.customWallpaperPath, customFile != null),
-            animationSpec = tween(durationMillis = if (config.animationsEnabled) 480 else 0),
+            targetState = Pair(config.wallpaperPreset, customFile),
+            animationSpec = tween(durationMillis = if (config.animationsEnabled) 280 else 0),
             label = "wallpaper_crossfade"
-        ) { (preset, customPath, hasCustom) ->
-            val targetFile = if (preset == WallpaperPreset.CUSTOM_PHOTO && hasCustom && customPath != null) {
-                File(customPath)
-            } else null
-
-            if (targetFile != null && targetFile.exists()) {
+        ) { (preset, targetFile) ->
+            if (preset == WallpaperPreset.CUSTOM_PHOTO && targetFile != null) {
+                val request = remember(targetFile, context) {
+                    ImageRequest.Builder(context)
+                        .data(targetFile)
+                        .size(1440)
+                        .crossfade(false)
+                        .build()
+                }
                 AsyncImage(
-                    model = targetFile,
+                    model = request,
                     contentDescription = "Custom launcher wallpaper",
                     contentScale = ContentScale.Crop,
                     modifier = transformModifier
@@ -291,18 +355,19 @@ fun WallpaperBackdrop(
             else -> 0f
         }
         val finalDim = (config.wallpaperDimAlpha + focusExtraDim).coerceIn(0f, 0.65f)
+        val dimBrush = remember(finalDim) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.Black.copy(alpha = finalDim * 0.45f),
+                    Color.Black.copy(alpha = finalDim * 0.15f),
+                    Color.Black.copy(alpha = (finalDim * 0.85f).coerceAtMost(0.55f))
+                )
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Black.copy(alpha = finalDim * 0.45f),
-                            Color.Black.copy(alpha = finalDim * 0.15f),
-                            Color.Black.copy(alpha = (finalDim * 0.85f).coerceAtMost(0.55f))
-                        )
-                    )
-                )
+                .background(dimBrush)
         )
     }
 }
@@ -349,7 +414,9 @@ fun AppIconTile(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
-    val shape = resolveIconShape(config.iconShape, config.iconCornerRadiusFraction)
+    val shape = remember(config.iconShape, config.iconCornerRadiusFraction) {
+        resolveIconShape(config.iconShape, config.iconCornerRadiusFraction)
+    }
     val iconSize = config.iconCustomSizeDp.coerceIn(44f, 72f).dp
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -382,23 +449,76 @@ fun AppIconTile(
 
     val iconFilter = when (config.iconVisualStyle) {
         IconVisualStyle.RADIANT_GLASS -> null
-        IconVisualStyle.CLEAR_GLASS -> {
-            val matrix = ColorMatrix().apply { setToSaturation(0.18f) }
-            ColorFilter.colorMatrix(matrix)
-        }
-        IconVisualStyle.DARK_ICONS -> {
-            val matrix = ColorMatrix().apply { setToSaturation(0.72f) }
-            ColorFilter.colorMatrix(matrix)
-        }
-        IconVisualStyle.TINTED_MONOCHROME -> {
-            val matrix = ColorMatrix().apply { setToSaturation(0.08f) }
-            ColorFilter.colorMatrix(matrix)
-        }
-        IconVisualStyle.VINTAGE_GOLD -> {
-            val matrix = ColorMatrix().apply { setToSaturation(0.55f) }
-            ColorFilter.colorMatrix(matrix)
-        }
+        IconVisualStyle.CLEAR_GLASS -> ClearGlassColorFilter
+        IconVisualStyle.DARK_ICONS -> DarkIconsColorFilter
+        IconVisualStyle.TINTED_MONOCHROME -> TintedMonoColorFilter
+        IconVisualStyle.VINTAGE_GOLD -> VintageGoldColorFilter
         IconVisualStyle.ORIGINAL -> null
+    }
+
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val styleModifier = remember(
+        config.iconVisualStyle,
+        config.iconTintStrength,
+        shape,
+        primaryColor,
+        surfaceColor
+    ) {
+        when (config.iconVisualStyle) {
+            IconVisualStyle.RADIANT_GLASS -> Modifier
+                .background(Color.White.copy(alpha = 0.08f))
+                .border(
+                    1.2.dp,
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.62f),
+                            primaryColor.copy(alpha = 0.28f),
+                            Color.White.copy(alpha = 0.16f)
+                        )
+                    ),
+                    shape
+                )
+            IconVisualStyle.CLEAR_GLASS -> Modifier
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.28f),
+                            surfaceColor.copy(alpha = 0.44f),
+                            primaryColor.copy(alpha = 0.18f)
+                        )
+                    )
+                )
+                .border(1.1.dp, ClearGlassBorderBrush, shape)
+            IconVisualStyle.DARK_ICONS -> Modifier
+                .background(DarkIconsBgBrush)
+                .border(
+                    1.1.dp,
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.26f),
+                            primaryColor.copy(alpha = 0.24f),
+                            Color.Black.copy(alpha = 0.4f)
+                        )
+                    ),
+                    shape
+                )
+            IconVisualStyle.TINTED_MONOCHROME -> Modifier
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            primaryColor.copy(alpha = (0.45f + config.iconTintStrength * 0.48f).coerceAtMost(0.95f)),
+                            primaryColor.copy(alpha = (0.28f + config.iconTintStrength * 0.42f).coerceAtMost(0.85f))
+                        )
+                    )
+                )
+                .border(1.dp, Color.White.copy(alpha = 0.34f), shape)
+            IconVisualStyle.VINTAGE_GOLD -> Modifier
+                .background(Color(0xFF231312))
+                .border(2.2.dp, VintageGoldBorderBrush, shape)
+            IconVisualStyle.ORIGINAL -> Modifier
+                .border(0.6.dp, Color.White.copy(alpha = 0.22f), shape)
+        }
     }
 
     Column(
@@ -407,8 +527,8 @@ fun AppIconTile(
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
+                rotationZ = jiggleAngle
             }
-            .rotate(jiggleAngle)
             .clip(RoundedCornerShape(18.dp))
             .combinedClickable(
                 interactionSource = interactionSource,
@@ -435,84 +555,7 @@ fun AppIconTile(
                 modifier = Modifier
                     .size(iconSize)
                     .clip(shape)
-                    .then(
-                        when (config.iconVisualStyle) {
-                            IconVisualStyle.RADIANT_GLASS -> Modifier
-                                .background(Color.White.copy(alpha = 0.08f))
-                                .border(
-                                    1.2.dp,
-                                    Brush.linearGradient(
-                                        listOf(
-                                            Color.White.copy(alpha = 0.62f),
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
-                                            Color.White.copy(alpha = 0.16f)
-                                        )
-                                    ),
-                                    shape
-                                )
-                            IconVisualStyle.CLEAR_GLASS -> Modifier
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(
-                                            Color.White.copy(alpha = 0.28f),
-                                            MaterialTheme.colorScheme.surface.copy(alpha = 0.44f),
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-                                        )
-                                    )
-                                )
-                                .border(
-                                    1.1.dp,
-                                    Brush.linearGradient(
-                                        listOf(
-                                            Color.White.copy(alpha = 0.60f),
-                                            Color.White.copy(alpha = 0.16f)
-                                        )
-                                    ),
-                                    shape
-                                )
-                            IconVisualStyle.DARK_ICONS -> Modifier
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(
-                                            Color(0xFF1E222E),
-                                            Color(0xFF0E1118)
-                                        )
-                                    )
-                                )
-                                .border(
-                                    1.1.dp,
-                                    Brush.linearGradient(
-                                        listOf(
-                                            Color.White.copy(alpha = 0.26f),
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
-                                            Color.Black.copy(alpha = 0.4f)
-                                        )
-                                    ),
-                                    shape
-                                )
-                            IconVisualStyle.TINTED_MONOCHROME -> Modifier
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(
-                                            MaterialTheme.colorScheme.primary.copy(alpha = (0.45f + config.iconTintStrength * 0.48f).coerceAtMost(0.95f)),
-                                            MaterialTheme.colorScheme.primary.copy(alpha = (0.28f + config.iconTintStrength * 0.42f).coerceAtMost(0.85f))
-                                        )
-                                    )
-                                )
-                                .border(1.dp, Color.White.copy(alpha = 0.34f), shape)
-                            IconVisualStyle.VINTAGE_GOLD -> Modifier
-                                .background(Color(0xFF231312))
-                                .border(
-                                    2.2.dp,
-                                    Brush.linearGradient(
-                                        listOf(AntiqueGoldLight, AntiqueGoldDark, AntiqueGoldLight)
-                                    ),
-                                    shape
-                                )
-                            IconVisualStyle.ORIGINAL -> Modifier
-                                .border(0.6.dp, Color.White.copy(alpha = 0.22f), shape)
-                        }
-                    ),
+                    .then(styleModifier),
                 contentAlignment = Alignment.Center
             ) {
                 if (iconBitmap != null) {
@@ -544,55 +587,20 @@ fun AppIconTile(
                     )
                     when (config.iconVisualStyle) {
                         IconVisualStyle.RADIANT_GLASS -> {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(
-                                                Color.White.copy(alpha = 0.20f),
-                                                Color.Transparent,
-                                                Color.Transparent
-                                            )
-                                        )
-                                    )
-                            )
+                            Box(modifier = Modifier.fillMaxSize().background(RadiantOverlayBrush))
                         }
                         IconVisualStyle.CLEAR_GLASS -> {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(
-                                                Color.White.copy(alpha = 0.22f),
-                                                Color.Transparent,
-                                                Color.Black.copy(alpha = 0.14f)
-                                            )
-                                        )
-                                    )
-                            )
+                            Box(modifier = Modifier.fillMaxSize().background(ClearGlassOverlayBrush))
                         }
                         IconVisualStyle.DARK_ICONS -> {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(
-                                                Color.Black.copy(alpha = 0.14f),
-                                                Color.Black.copy(alpha = 0.28f)
-                                            )
-                                        )
-                                    )
-                            )
+                            Box(modifier = Modifier.fillMaxSize().background(DarkIconsOverlayBrush))
                         }
                         IconVisualStyle.TINTED_MONOCHROME -> {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .background(
-                                        MaterialTheme.colorScheme.primary.copy(alpha = (0.12f + config.iconTintStrength * 0.28f).coerceAtMost(0.45f)),
+                                        primaryColor.copy(alpha = (0.12f + config.iconTintStrength * 0.28f).coerceAtMost(0.45f)),
                                         shape = shape
                                     )
                             )
@@ -650,11 +658,7 @@ fun AppIconTile(
                 style = MaterialTheme.typography.labelMedium.merge(
                     TextStyle(
                         color = Color.White,
-                        shadow = Shadow(
-                            color = Color.Black.copy(alpha = 0.78f),
-                            offset = Offset(0f, 1.5f),
-                            blurRadius = 4f
-                        )
+                        shadow = IconLabelShadow
                     )
                 ),
                 maxLines = 1,
@@ -817,11 +821,7 @@ fun HomeFolderTile(
                 style = MaterialTheme.typography.labelMedium.merge(
                     TextStyle(
                         color = Color.White,
-                        shadow = Shadow(
-                            color = Color.Black.copy(alpha = 0.78f),
-                            offset = Offset(0f, 1.5f),
-                            blurRadius = 4f
-                        )
+                        shadow = IconLabelShadow
                     )
                 ),
                 maxLines = 1,
@@ -995,11 +995,7 @@ fun LargeHomeFolderTile(
                 style = MaterialTheme.typography.labelMedium.merge(
                     TextStyle(
                         color = Color.White,
-                        shadow = Shadow(
-                            color = Color.Black.copy(alpha = 0.78f),
-                            offset = Offset(0f, 1.5f),
-                            blurRadius = 4f
-                        )
+                        shadow = IconLabelShadow
                     )
                 ),
                 maxLines = 1,
@@ -1083,11 +1079,7 @@ fun AetherHubTile(
                 style = MaterialTheme.typography.labelMedium.merge(
                     TextStyle(
                         color = Color.White,
-                        shadow = Shadow(
-                            color = Color.Black.copy(alpha = 0.78f),
-                            offset = Offset(0f, 1.5f),
-                            blurRadius = 4f
-                        )
+                        shadow = IconLabelShadow
                     )
                 ),
                 maxLines = 1,

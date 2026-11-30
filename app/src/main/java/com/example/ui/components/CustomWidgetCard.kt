@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontStyle
@@ -76,6 +77,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.model.CalendarWidgetStyle
 import com.example.model.ClockWidgetVariant
@@ -104,6 +106,12 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+
+private val VintageParchmentBgBrush = Brush.linearGradient(listOf(ParchmentCream, Color(0xFFE3D3B8)))
+private val GildedGoldBorderBrush = Brush.linearGradient(listOf(AntiqueGoldLight, AntiqueGoldDark, AntiqueGoldLight))
+private val DarkFrostBgBrush = Brush.linearGradient(listOf(Color(0xDA0B101C), Color(0xEA121A2B)))
+private val LegacyGoldBorderBrush = Brush.linearGradient(listOf(AntiqueGoldLight, AntiqueGoldDark, AntiqueGoldLight, Color(0xFF5D4015)))
+private val LegacyCaptionScrimBrush = Brush.verticalGradient(colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.68f)))
 
 fun resolveWidgetSurfaceShape(
     surfaceStyle: WidgetSurfaceStyle,
@@ -147,7 +155,10 @@ fun CustomPhotoWidgetCard(
         return
     }
 
-    val shape = resolveWidgetSurfaceShape(widget.surfaceStyle, config.glassCornerRadiusDp)
+    val context = LocalContext.current
+    val shape = remember(widget.surfaceStyle, config.glassCornerRadiusDp) {
+        resolveWidgetSurfaceShape(widget.surfaceStyle, config.glassCornerRadiusDp)
+    }
     val accentColor = widget.accentHex?.let { Color(it) } ?: MaterialTheme.colorScheme.primary
     val isParchment = widget.surfaceStyle == WidgetSurfaceStyle.VINTAGE_PARCHMENT
     val textColor = if (isParchment) ParchmentInk else Color.White
@@ -161,44 +172,38 @@ fun CustomPhotoWidgetCard(
         label = "rich_widget_scale"
     )
 
+    val styleDecoration = remember(widget.surfaceStyle, shape, accentColor) {
+        when (widget.surfaceStyle) {
+            WidgetSurfaceStyle.VINTAGE_PARCHMENT -> Modifier
+                .clip(shape)
+                .background(VintageParchmentBgBrush)
+                .border(1.2.dp, AntiqueGoldDark.copy(alpha = 0.42f), shape)
+            WidgetSurfaceStyle.GILDED_GOLD -> Modifier
+                .clip(shape)
+                .background(Color(0xFF21160E))
+                .border(3.5.dp, GildedGoldBorderBrush, shape)
+            WidgetSurfaceStyle.DARK_FROST -> Modifier
+                .clip(shape)
+                .background(DarkFrostBgBrush)
+                .border(1.dp, Color.White.copy(alpha = 0.22f), shape)
+            WidgetSurfaceStyle.TINTED_GLASS -> Modifier
+                .clip(shape)
+                .background(
+                    Brush.linearGradient(
+                        listOf(accentColor.copy(alpha = 0.42f), accentColor.copy(alpha = 0.20f))
+                    )
+                )
+                .border(1.1.dp, accentColor.copy(alpha = 0.65f), shape)
+            else -> Modifier
+        }
+    }
+
     val containerModifier = modifier
         .graphicsLayer {
             scaleX = scale
             scaleY = scale
         }
-        .then(
-            when (widget.surfaceStyle) {
-                WidgetSurfaceStyle.VINTAGE_PARCHMENT -> Modifier
-                    .clip(shape)
-                    .background(Brush.linearGradient(listOf(ParchmentCream, Color(0xFFE3D3B8))))
-                    .border(1.2.dp, AntiqueGoldDark.copy(alpha = 0.42f), shape)
-                WidgetSurfaceStyle.GILDED_GOLD -> Modifier
-                    .clip(shape)
-                    .background(Color(0xFF21160E))
-                    .border(
-                        3.5.dp,
-                        Brush.linearGradient(listOf(AntiqueGoldLight, AntiqueGoldDark, AntiqueGoldLight)),
-                        shape
-                    )
-                WidgetSurfaceStyle.DARK_FROST -> Modifier
-                    .clip(shape)
-                    .background(
-                        Brush.linearGradient(
-                            listOf(Color(0xDA0B101C), Color(0xEA121A2B))
-                        )
-                    )
-                    .border(1.dp, Color.White.copy(alpha = 0.22f), shape)
-                WidgetSurfaceStyle.TINTED_GLASS -> Modifier
-                    .clip(shape)
-                    .background(
-                        Brush.linearGradient(
-                            listOf(accentColor.copy(alpha = 0.42f), accentColor.copy(alpha = 0.20f))
-                        )
-                    )
-                    .border(1.1.dp, accentColor.copy(alpha = 0.65f), shape)
-                else -> Modifier
-            }
-        )
+        .then(styleDecoration)
 
     Box(
         modifier = containerModifier
@@ -211,10 +216,19 @@ fun CustomPhotoWidgetCard(
     ) {
         val innerContent: @Composable () -> Unit = {
             Box(modifier = Modifier.fillMaxSize()) {
-                val bgFile = widget.imagePath?.let { File(it) }?.takeIf { it.exists() }
+                val bgFile = remember(widget.imagePath) {
+                    widget.imagePath?.let { File(it) }?.takeIf { it.exists() }
+                }
                 if (bgFile != null) {
+                    val request = remember(bgFile, context) {
+                        ImageRequest.Builder(context)
+                            .data(bgFile)
+                            .size(640)
+                            .crossfade(false)
+                            .build()
+                    }
                     AsyncImage(
-                        model = bgFile,
+                        model = request,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize().clip(shape)
@@ -340,10 +354,13 @@ private fun LegacyPhotoWidgetCard(
     cornerRadiusDp: Float,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val surface = widget.surfaceStyle
-    val shape = resolveWidgetSurfaceShape(surface, cornerRadiusDp)
+    val shape = remember(surface, cornerRadiusDp) { resolveWidgetSurfaceShape(surface, cornerRadiusDp) }
     val innerClip = if (surface == WidgetSurfaceStyle.GILDED_GOLD) RoundedCornerShape(10.dp) else shape
-    val customFile = widget.imagePath?.let { File(it) }?.takeIf { it.exists() }
+    val customFile = remember(widget.imagePath) {
+        widget.imagePath?.let { File(it) }?.takeIf { it.exists() }
+    }
     val artRes = resolveArtworkResId(widget.curatedArtwork)
 
     val interactionSource = remember { MutableInteractionSource() }
@@ -354,26 +371,25 @@ private fun LegacyPhotoWidgetCard(
         label = "custom_widget_scale"
     )
 
-    val frameMod = when (surface) {
-        WidgetSurfaceStyle.GILDED_GOLD -> Modifier
-            .clip(shape)
-            .background(Color(0xFF2B1C0E))
-            .border(
-                width = 4.dp,
-                brush = Brush.linearGradient(listOf(AntiqueGoldLight, AntiqueGoldDark, AntiqueGoldLight, Color(0xFF5D4015))),
-                shape = shape
-            )
-            .padding(5.dp)
-            .border(1.2.dp, AntiqueGoldLight.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
-        WidgetSurfaceStyle.SCALLOPED_FLOWER -> Modifier
-            .clip(shape)
-            .border(1.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f), shape)
-        WidgetSurfaceStyle.CAPSULE_PILL -> Modifier
-            .clip(shape)
-            .border(1.2.dp, Color.White.copy(alpha = 0.35f), shape)
-        else -> Modifier
-            .clip(shape)
-            .border(1.dp, Color.White.copy(alpha = 0.30f), shape)
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val frameMod = remember(surface, shape, primaryColor) {
+        when (surface) {
+            WidgetSurfaceStyle.GILDED_GOLD -> Modifier
+                .clip(shape)
+                .background(Color(0xFF2B1C0E))
+                .border(width = 4.dp, brush = LegacyGoldBorderBrush, shape = shape)
+                .padding(5.dp)
+                .border(1.2.dp, AntiqueGoldLight.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+            WidgetSurfaceStyle.SCALLOPED_FLOWER -> Modifier
+                .clip(shape)
+                .border(1.6.dp, primaryColor.copy(alpha = 0.65f), shape)
+            WidgetSurfaceStyle.CAPSULE_PILL -> Modifier
+                .clip(shape)
+                .border(1.2.dp, Color.White.copy(alpha = 0.35f), shape)
+            else -> Modifier
+                .clip(shape)
+                .border(1.dp, Color.White.copy(alpha = 0.30f), shape)
+        }
     }
 
     Box(
@@ -387,8 +403,15 @@ private fun LegacyPhotoWidgetCard(
             .testTag("custom_photo_widget_${widget.id}")
     ) {
         if (customFile != null) {
+            val request = remember(customFile, context) {
+                ImageRequest.Builder(context)
+                    .data(customFile)
+                    .size(640)
+                    .crossfade(false)
+                    .build()
+            }
             AsyncImage(
-                model = customFile,
+                model = request,
                 contentDescription = widget.caption.ifBlank { "Custom photo widget" },
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().clip(innerClip)
@@ -408,7 +431,7 @@ private fun LegacyPhotoWidgetCard(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.68f))))
+                    .background(LegacyCaptionScrimBrush)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
@@ -726,7 +749,8 @@ private fun ModularClockContent(
     LaunchedEffect(Unit) {
         while (true) {
             now = Date()
-            delay(5000L)
+            val delayMs = (60_000L - (System.currentTimeMillis() % 60_000L)).coerceIn(1_000L, 60_000L)
+            delay(delayMs)
         }
     }
     val city = widget.customTitle.ifBlank { "Local Time" }

@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -38,27 +38,27 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.model.LauncherConfig
-import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -84,26 +84,19 @@ fun AssistiveTouchOrb(
         val topMinPx = with(density) { 92.dp.toPx() }
         val bottomMaxPx = (maxH - with(density) { 130.dp.toPx() }).coerceAtLeast(topMinPx + 100f)
 
+        val scope = rememberCoroutineScope()
         var initialized by remember { mutableStateOf(false) }
-        var targetX by remember { mutableFloatStateOf(0f) }
-        var targetY by remember { mutableFloatStateOf(0f) }
+        val animX = remember { Animatable(0f) }
+        val animY = remember { Animatable(0f) }
 
-        if (!initialized && maxW > 0f && maxH > 0f) {
-            targetX = maxW - orbSizePx - edgePadPx
-            targetY = (maxH * 0.56f).coerceIn(topMinPx, bottomMaxPx)
-            initialized = true
+        LaunchedEffect(maxW, maxH) {
+            if (!initialized && maxW > 0f && maxH > 0f) {
+                animX.snapTo(maxW - orbSizePx - edgePadPx)
+                animY.snapTo((maxH * 0.56f).coerceIn(topMinPx, bottomMaxPx))
+                initialized = true
+            }
         }
 
-        val animX by animateFloatAsState(
-            targetValue = targetX,
-            animationSpec = spring(stiffness = 460f, dampingRatio = 0.78f),
-            label = "assistiveOrbX"
-        )
-        val animY by animateFloatAsState(
-            targetValue = targetY,
-            animationSpec = spring(stiffness = 460f, dampingRatio = 0.78f),
-            label = "assistiveOrbY"
-        )
         val idleAlpha by animateFloatAsState(
             targetValue = if (isDragging || isMenuOpen) 1f else 0.72f,
             label = "assistiveOrbAlpha"
@@ -219,34 +212,32 @@ fun AssistiveTouchOrb(
         }
 
         // Draggable iOS AssistiveTouch Concentric Floating Orb
+        val orbBgBrush = remember {
+            Brush.radialGradient(colors = listOf(Color(0xD61A2234), Color(0xDF0B0F1A)))
+        }
+        val primaryColor = MaterialTheme.colorScheme.primary
+        val orbBorderBrush = remember(primaryColor) {
+            Brush.linearGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.45f),
+                    primaryColor.copy(alpha = 0.45f),
+                    Color.White.copy(alpha = 0.16f)
+                )
+            )
+        }
         Box(
             modifier = Modifier
-                .offset {
-                    IntOffset(
-                        x = (if (isDragging) targetX else animX).roundToInt(),
-                        y = (if (isDragging) targetY else animY).roundToInt()
-                    )
+                .graphicsLayer {
+                    translationX = animX.value
+                    translationY = animY.value
+                    alpha = idleAlpha
                 }
                 .size(54.dp)
-                .alpha(idleAlpha)
                 .clip(RoundedCornerShape(17.dp))
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xD61A2234),
-                            Color(0xDF0B0F1A)
-                        )
-                    )
-                )
+                .background(orbBgBrush)
                 .border(
                     width = 1.dp,
-                    brush = Brush.linearGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.45f),
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                            Color.White.copy(alpha = 0.16f)
-                        )
-                    ),
+                    brush = orbBorderBrush,
                     shape = RoundedCornerShape(17.dp)
                 )
                 .pointerInput(maxW, maxH) {
@@ -254,18 +245,31 @@ fun AssistiveTouchOrb(
                         onDragStart = { isDragging = true },
                         onDragEnd = {
                             isDragging = false
-                            val centerX = targetX + orbSizePx / 2f
-                            targetX = if (centerX < maxW / 2f) {
+                            val centerX = animX.value + orbSizePx / 2f
+                            val snapTargetX = if (centerX < maxW / 2f) {
                                 edgePadPx
                             } else {
                                 (maxW - orbSizePx - edgePadPx).coerceAtLeast(edgePadPx)
+                            }
+                            scope.launch {
+                                animX.animateTo(
+                                    targetValue = snapTargetX,
+                                    animationSpec = spring(stiffness = 460f, dampingRatio = 0.78f)
+                                )
                             }
                         },
                         onDragCancel = { isDragging = false },
                         onDrag = { change, dragAmount ->
                             change.consume()
-                            targetX = (targetX + dragAmount.x).coerceIn(edgePadPx, (maxW - orbSizePx - edgePadPx).coerceAtLeast(edgePadPx))
-                            targetY = (targetY + dragAmount.y).coerceIn(topMinPx, bottomMaxPx)
+                            val nextX = (animX.value + dragAmount.x).coerceIn(
+                                edgePadPx,
+                                (maxW - orbSizePx - edgePadPx).coerceAtLeast(edgePadPx)
+                            )
+                            val nextY = (animY.value + dragAmount.y).coerceIn(topMinPx, bottomMaxPx)
+                            scope.launch {
+                                animX.snapTo(nextX)
+                                animY.snapTo(nextY)
+                            }
                         }
                     )
                 }

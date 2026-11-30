@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -123,6 +122,7 @@ fun AppLibraryPage(
             if (list.isEmpty()) null else category to list
         }
     }
+    val folderRows = remember(grouped) { grouped.chunked(2) }
 
     val matchingApps = remember(suggestedApps, uiState.searchQuery) {
         if (uiState.searchQuery.isBlank()) {
@@ -383,9 +383,10 @@ fun AppLibraryPage(
                             }
                         }
 
-                        val folderRows = grouped.chunked(2)
-                        items(folderRows.size) { rowIdx ->
-                            val pair = folderRows[rowIdx]
+                        items(
+                            items = folderRows,
+                            key = { pair -> "row_${pair.first().first.name}" }
+                        ) { pair ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -410,7 +411,7 @@ fun AppLibraryPage(
                 }
             } else {
                 LazyColumn(
-                    modifier = Modifier.weight(1f).fillMaxWidth().animateContentSize(),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(bottom = 16.dp)
                 ) {
@@ -465,7 +466,8 @@ fun AppLibraryPage(
                                                 AppIconTile(
                                                     app = app,
                                                     iconBitmap = uiState.appIcons[app.packageName],
-                                                    config = config.copy(showAppLabels = true),
+                                                    config = config,
+                                                    showLabel = true,
                                                     notificationCount = uiState.liveActivity.notificationCounts[app.packageName] ?: 0,
                                                     onClick = { onLaunchApp(app) },
                                                     onLongClick = { onLongPressApp(app) }
@@ -602,7 +604,8 @@ fun AppLibraryPage(
                                     AppIconTile(
                                         app = app,
                                         iconBitmap = uiState.appIcons[app.packageName],
-                                        config = config.copy(showAppLabels = true),
+                                        config = config,
+                                        showLabel = true,
                                         notificationCount = uiState.liveActivity.notificationCounts[app.packageName] ?: 0,
                                         onClick = {
                                             expandedLibraryGroup = null

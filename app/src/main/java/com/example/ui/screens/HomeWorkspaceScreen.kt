@@ -3,6 +3,8 @@ package com.example.ui.screens
 import android.appwidget.AppWidgetHost
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
@@ -35,6 +37,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -77,7 +80,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -229,7 +234,17 @@ fun HomeWorkspaceScreen(
 
     val showDefaultBanner = !uiState.isDefaultLauncher && !uiState.defaultLauncherPromptDismissed
     val packedHomePages = remember(
-        config,
+        config.gridColumns,
+        config.iconCustomSizeDp,
+        config.showAppLabels,
+        config.showHomeSearchBar,
+        config.showHomeClock,
+        config.homeClockSizeSp,
+        config.showAtAGlancePill,
+        config.showHomeWidgets,
+        config.homeWidgetPreset,
+        config.customWidgets,
+        config.hostedAppWidgets,
         allOrderedHomeItems,
         availablePagerHeightDp,
         showDefaultBanner,
@@ -255,6 +270,7 @@ fun HomeWorkspaceScreen(
 
     val totalPagerCount = 1 + packedHomePages.size + 1
     val pagerState = rememberPagerState(initialPage = 1, pageCount = { totalPagerCount })
+    val currentPage by remember { derivedStateOf { pagerState.currentPage } }
 
     LaunchedEffect(uiState.requestedHomeSubPage, packedHomePages.size) {
         val targetSub = uiState.requestedHomeSubPage ?: return@LaunchedEffect
@@ -271,8 +287,6 @@ fun HomeWorkspaceScreen(
         onConsumeRequestedHomeSubPage()
     }
 
-    val parallaxOffset = (pagerState.currentPage - 1) + pagerState.currentPageOffsetFraction
-
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -280,7 +294,7 @@ fun HomeWorkspaceScreen(
     ) {
         WallpaperBackdrop(
             config = config,
-            parallaxProgress = parallaxOffset,
+            parallaxProvider = { (pagerState.currentPage - 1) + pagerState.currentPageOffsetFraction },
             extraBlurDp = extraBlurDp
         )
 
@@ -304,17 +318,34 @@ fun HomeWorkspaceScreen(
 
                 HorizontalPager(
                     state = pagerState,
+                    beyondViewportPageCount = 1,
+                    key = { page ->
+                        when {
+                            page == 0 -> "glance"
+                            page in 1..packedHomePages.size -> "home_${page - 1}"
+                            else -> "library"
+                        }
+                    },
+                    flingBehavior = PagerDefaults.flingBehavior(
+                        state = pagerState,
+                        snapAnimationSpec = spring(
+                            dampingRatio = 0.90f,
+                            stiffness = Spring.StiffnessMedium
+                        )
+                    ),
                     modifier = Modifier.fillMaxSize()
                 ) { page ->
-                    val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
                     val pageModifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
                             if (config.animationsEnabled) {
-                                val scale = 1f - (pageOffset.coerceIn(0f, 1f) * 0.06f)
+                                val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
+                                    .absoluteValue
+                                    .coerceIn(0f, 1f)
+                                val scale = 1f - (pageOffset * 0.05f)
                                 scaleX = scale
                                 scaleY = scale
-                                alpha = 1f - (pageOffset.coerceIn(0f, 1f) * 0.25f)
+                                alpha = 1f - (pageOffset * 0.22f)
                             }
                         }
 
@@ -399,7 +430,7 @@ fun HomeWorkspaceScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (config.showHomeSearchBar && pagerState.currentPage in 1..packedHomePages.size) {
+                if (config.showHomeSearchBar && currentPage in 1..packedHomePages.size) {
                     LiquidGlassSurface(
                         shape = CircleShape,
                         glassIntensity = config.glassIntensity,
@@ -438,7 +469,7 @@ fun HomeWorkspaceScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     for (idx in 0 until totalPagerCount) {
-                        val selected = pagerState.currentPage == idx
+                        val selected = currentPage == idx
                         val tag = when {
                             idx == 0 -> "glance"
                             idx in 1..packedHomePages.size -> "home_$idx"
@@ -465,10 +496,17 @@ fun HomeWorkspaceScreen(
 
                 if (config.showDock) {
                     val dockLimit = config.dockIconCount.coerceIn(3, 5)
-                    val dockApps = config.dockPackages
-                        .filter { it !in config.hiddenPackages }
-                        .mapNotNull { appMap[it] }
-                        .take(dockLimit)
+                    val dockApps = remember(
+                        config.dockPackages,
+                        config.hiddenPackages,
+                        dockLimit,
+                        appMap
+                    ) {
+                        config.dockPackages
+                            .filter { it !in config.hiddenPackages }
+                            .mapNotNull { appMap[it] }
+                            .take(dockLimit)
+                    }
 
                     val dockContent: @Composable () -> Unit = {
                         Row(
@@ -636,10 +674,12 @@ private fun MainHomePage(
 ) {
     val config = uiState.config
     var now by remember { mutableStateOf(Date()) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(config.showHomeClock, config.showAtAGlancePill) {
+        if (!config.showHomeClock && !config.showAtAGlancePill) return@LaunchedEffect
         while (true) {
             now = Date()
-            delay(5000L)
+            val delayMs = (60_000L - (System.currentTimeMillis() % 60_000L)).coerceIn(1_000L, 60_000L)
+            delay(delayMs)
         }
     }
 
@@ -700,23 +740,32 @@ private fun MainHomePage(
                 ClockStyle.RENAISSANCE_ITALIC, ClockStyle.EDITORIAL_SERIF, ClockStyle.BOLD_EXPRESSIVE -> FontWeight.Bold
                 ClockStyle.MODERN_GEOMETRIC -> FontWeight.SemiBold
             }
-            val clockBrush = when (config.clockColorStyle) {
-                ClockColorStyle.GRADIENT_ACCENT -> Brush.verticalGradient(
-                    colors = listOf(Color.White, Color.White.copy(alpha = 0.94f), MaterialTheme.colorScheme.primary)
-                )
-                ClockColorStyle.PURE_WHITE -> Brush.verticalGradient(colors = listOf(Color.White, Color.White))
-                ClockColorStyle.LIQUID_GLASS -> Brush.verticalGradient(
-                    colors = listOf(Color.White.copy(alpha = 0.90f), Color.White.copy(alpha = 0.45f))
-                )
-                ClockColorStyle.VINTAGE_GOLD -> Brush.verticalGradient(
-                    colors = listOf(Color(0xFFF6E6C9), Color(0xFFD4A85E))
-                )
-                ClockColorStyle.CUSTOM_TINT -> Brush.verticalGradient(
-                    colors = listOf(
-                        config.customAccentColor?.let { Color(it) } ?: MaterialTheme.colorScheme.primary,
-                        MaterialTheme.colorScheme.secondary
+            val primaryColor = MaterialTheme.colorScheme.primary
+            val secondaryColor = MaterialTheme.colorScheme.secondary
+            val clockBrush = remember(
+                config.clockColorStyle,
+                config.customAccentColor,
+                primaryColor,
+                secondaryColor
+            ) {
+                when (config.clockColorStyle) {
+                    ClockColorStyle.GRADIENT_ACCENT -> Brush.verticalGradient(
+                        colors = listOf(Color.White, Color.White.copy(alpha = 0.94f), primaryColor)
                     )
-                )
+                    ClockColorStyle.PURE_WHITE -> Brush.verticalGradient(colors = listOf(Color.White, Color.White))
+                    ClockColorStyle.LIQUID_GLASS -> Brush.verticalGradient(
+                        colors = listOf(Color.White.copy(alpha = 0.90f), Color.White.copy(alpha = 0.45f))
+                    )
+                    ClockColorStyle.VINTAGE_GOLD -> Brush.verticalGradient(
+                        colors = listOf(Color(0xFFF6E6C9), Color(0xFFD4A85E))
+                    )
+                    ClockColorStyle.CUSTOM_TINT -> Brush.verticalGradient(
+                        colors = listOf(
+                            config.customAccentColor?.let { Color(it) } ?: primaryColor,
+                            secondaryColor
+                        )
+                    )
+                }
             }
 
             Column(
@@ -1085,125 +1134,127 @@ private fun MainHomePage(
 
                 Box(modifier = Modifier.fillMaxSize()) {
                     pageContent.placements.forEach { placed ->
-                        val xOffset = (cellWidth + gap) * placed.col
-                        val yOffset = (cellHeight + gap) * placed.row
-                        val itemWidth = cellWidth * placed.colSpan + gap * (placed.colSpan - 1)
-                        val itemHeight = cellHeight * placed.rowSpan + gap * (placed.rowSpan - 1)
-                        val isSelectedForMove = uiState.isHomeEditMode && uiState.selectedEditItemKey == placed.key
+                        key(placed.key) {
+                            val xOffset = (cellWidth + gap) * placed.col
+                            val yOffset = (cellHeight + gap) * placed.row
+                            val itemWidth = cellWidth * placed.colSpan + gap * (placed.colSpan - 1)
+                            val itemHeight = cellHeight * placed.rowSpan + gap * (placed.rowSpan - 1)
+                            val isSelectedForMove = uiState.isHomeEditMode && uiState.selectedEditItemKey == placed.key
 
-                        Box(
-                            modifier = Modifier
-                                .offset(x = xOffset, y = yOffset)
-                                .size(width = itemWidth, height = itemHeight)
-                                .then(
-                                    if (isSelectedForMove) {
-                                        Modifier
-                                            .border(
-                                                BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
-                                                RoundedCornerShape(22.dp)
-                                            )
-                                            .padding(2.dp)
-                                    } else Modifier
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            when (val c = placed.content) {
-                                is PlacedGridContent.Widget -> {
-                                    CustomPhotoWidgetCard(
-                                        widget = c.widget,
-                                        isEditMode = uiState.isHomeEditMode,
-                                        config = config,
-                                        telemetry = uiState.telemetry,
-                                        liveActivity = uiState.liveActivity,
-                                        timerState = uiState.timerState,
-                                        onUpdateWidgetInline = onUpdateWidgetInline,
-                                        onToggleMediaPlay = onToggleMedia,
-                                        onSkipNext = onSkipMedia,
-                                        onSkipPrevious = onPreviousMedia,
-                                        onMoveEarlier = { onMoveCustomWidget(c.widget.id, -1) },
-                                        onMoveLater = { onMoveCustomWidget(c.widget.id, 1) },
-                                        onClick = { onOpenAddWidget(c.widget) },
-                                        onRemove = { onRemoveCustomWidget(c.widget.id) },
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
-
-                                is PlacedGridContent.HostedWidget -> {
-                                    HostedAppWidgetCard(
-                                        hosted = c.hosted,
-                                        appWidgetHost = appWidgetHost,
-                                        config = config,
-                                        isEditMode = uiState.isHomeEditMode,
-                                        onMoveEarlier = { onMoveHostedWidget(c.hosted.appWidgetId, -1) },
-                                        onMoveLater = { onMoveHostedWidget(c.hosted.appWidgetId, 1) },
-                                        onRemove = { onRemoveHostedWidget(c.hosted.appWidgetId) },
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
-
-                                is PlacedGridContent.Folder -> {
-                                    val folderBadgeSum = c.apps.sumOf {
-                                        uiState.liveActivity.notificationCounts[it.packageName] ?: 0
-                                    }
-                                    if (c.folder.isLarge2x2) {
-                                        LargeHomeFolderTile(
-                                            folder = c.folder,
-                                            folderApps = c.apps,
-                                            appIcons = uiState.appIcons,
-                                            config = config,
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = xOffset, y = yOffset)
+                                    .size(width = itemWidth, height = itemHeight)
+                                    .then(
+                                        if (isSelectedForMove) {
+                                            Modifier
+                                                .border(
+                                                    BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
+                                                    RoundedCornerShape(22.dp)
+                                                )
+                                                .padding(2.dp)
+                                        } else Modifier
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                when (val c = placed.content) {
+                                    is PlacedGridContent.Widget -> {
+                                        CustomPhotoWidgetCard(
+                                            widget = c.widget,
                                             isEditMode = uiState.isHomeEditMode,
-                                            notificationCount = folderBadgeSum,
-                                            onLaunchApp = { app ->
-                                                if (uiState.isHomeEditMode) onSelectEditItem(placed.key)
-                                                else onLaunchApp(app)
-                                            },
-                                            onOpenFolder = {
-                                                if (uiState.isHomeEditMode) onSelectEditItem(placed.key)
-                                                else onOpenFolder(c.folder)
-                                            },
-                                            onRemove = { onDeleteFolder(c.folder.id) },
+                                            config = config,
+                                            telemetry = uiState.telemetry,
+                                            liveActivity = uiState.liveActivity,
+                                            timerState = uiState.timerState,
+                                            onUpdateWidgetInline = onUpdateWidgetInline,
+                                            onToggleMediaPlay = onToggleMedia,
+                                            onSkipNext = onSkipMedia,
+                                            onSkipPrevious = onPreviousMedia,
+                                            onMoveEarlier = { onMoveCustomWidget(c.widget.id, -1) },
+                                            onMoveLater = { onMoveCustomWidget(c.widget.id, 1) },
+                                            onClick = { onOpenAddWidget(c.widget) },
+                                            onRemove = { onRemoveCustomWidget(c.widget.id) },
                                             modifier = Modifier.fillMaxSize()
                                         )
-                                    } else {
-                                        HomeFolderTile(
-                                            folder = c.folder,
-                                            folderApps = c.apps,
-                                            appIcons = uiState.appIcons,
+                                    }
+
+                                    is PlacedGridContent.HostedWidget -> {
+                                        HostedAppWidgetCard(
+                                            hosted = c.hosted,
+                                            appWidgetHost = appWidgetHost,
                                             config = config,
                                             isEditMode = uiState.isHomeEditMode,
-                                            notificationCount = folderBadgeSum,
-                                            onRemove = { onDeleteFolder(c.folder.id) },
-                                            onClick = {
-                                                if (uiState.isHomeEditMode) onSelectEditItem(placed.key)
-                                                else onOpenFolder(c.folder)
-                                            },
-                                            onLongClick = { onOpenFolder(c.folder) }
+                                            onMoveEarlier = { onMoveHostedWidget(c.hosted.appWidgetId, -1) },
+                                            onMoveLater = { onMoveHostedWidget(c.hosted.appWidgetId, 1) },
+                                            onRemove = { onRemoveHostedWidget(c.hosted.appWidgetId) },
+                                            modifier = Modifier.fillMaxSize()
                                         )
                                     }
-                                }
 
-                                PlacedGridContent.AetherHub -> {
-                                    AetherHubTile(
-                                        config = config,
-                                        onClick = { onOpenStudio(StudioTab.PRESETS) }
-                                    )
-                                }
+                                    is PlacedGridContent.Folder -> {
+                                        val folderBadgeSum = c.apps.sumOf {
+                                            uiState.liveActivity.notificationCounts[it.packageName] ?: 0
+                                        }
+                                        if (c.folder.isLarge2x2) {
+                                            LargeHomeFolderTile(
+                                                folder = c.folder,
+                                                folderApps = c.apps,
+                                                appIcons = uiState.appIcons,
+                                                config = config,
+                                                isEditMode = uiState.isHomeEditMode,
+                                                notificationCount = folderBadgeSum,
+                                                onLaunchApp = { app ->
+                                                    if (uiState.isHomeEditMode) onSelectEditItem(placed.key)
+                                                    else onLaunchApp(app)
+                                                },
+                                                onOpenFolder = {
+                                                    if (uiState.isHomeEditMode) onSelectEditItem(placed.key)
+                                                    else onOpenFolder(c.folder)
+                                                },
+                                                onRemove = { onDeleteFolder(c.folder.id) },
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        } else {
+                                            HomeFolderTile(
+                                                folder = c.folder,
+                                                folderApps = c.apps,
+                                                appIcons = uiState.appIcons,
+                                                config = config,
+                                                isEditMode = uiState.isHomeEditMode,
+                                                notificationCount = folderBadgeSum,
+                                                onRemove = { onDeleteFolder(c.folder.id) },
+                                                onClick = {
+                                                    if (uiState.isHomeEditMode) onSelectEditItem(placed.key)
+                                                    else onOpenFolder(c.folder)
+                                                },
+                                                onLongClick = { onOpenFolder(c.folder) }
+                                            )
+                                        }
+                                    }
 
-                                is PlacedGridContent.App -> {
-                                    val badgeCount = uiState.liveActivity.notificationCounts[c.app.packageName] ?: 0
-                                    AppIconTile(
-                                        app = c.app,
-                                        iconBitmap = uiState.appIcons[c.app.packageName],
-                                        config = config,
-                                        isEditMode = uiState.isHomeEditMode,
-                                        notificationCount = badgeCount,
-                                        onRemoveFromHome = { onUnpinHomeApp(c.app) },
-                                        onClick = {
-                                            if (uiState.isHomeEditMode) onSelectEditItem(placed.key)
-                                            else onLaunchApp(c.app)
-                                        },
-                                        onLongClick = { onLongPressApp(c.app) }
-                                    )
+                                    PlacedGridContent.AetherHub -> {
+                                        AetherHubTile(
+                                            config = config,
+                                            onClick = { onOpenStudio(StudioTab.PRESETS) }
+                                        )
+                                    }
+
+                                    is PlacedGridContent.App -> {
+                                        val badgeCount = uiState.liveActivity.notificationCounts[c.app.packageName] ?: 0
+                                        AppIconTile(
+                                            app = c.app,
+                                            iconBitmap = uiState.appIcons[c.app.packageName],
+                                            config = config,
+                                            isEditMode = uiState.isHomeEditMode,
+                                            notificationCount = badgeCount,
+                                            onRemoveFromHome = { onUnpinHomeApp(c.app) },
+                                            onClick = {
+                                                if (uiState.isHomeEditMode) onSelectEditItem(placed.key)
+                                                else onLaunchApp(c.app)
+                                            },
+                                            onLongClick = { onLongPressApp(c.app) }
+                                        )
+                                    }
                                 }
                             }
                         }

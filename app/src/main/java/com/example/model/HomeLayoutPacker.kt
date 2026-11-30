@@ -1,25 +1,37 @@
 package com.example.model
 
+import androidx.compose.runtime.Immutable
 import kotlin.math.floor
 
+@Immutable
 sealed interface HomeGridItem {
+    @Immutable
     data object AetherHub : HomeGridItem
+    @Immutable
     data class FolderItem(
         val folder: HomeFolder,
         val apps: List<AppEntry>
     ) : HomeGridItem
 
+    @Immutable
     data class AppItem(val app: AppEntry) : HomeGridItem
 }
 
+@Immutable
 sealed interface PlacedGridContent {
+    @Immutable
     data object AetherHub : PlacedGridContent
+    @Immutable
     data class Widget(val widget: CustomPhotoWidget) : PlacedGridContent
+    @Immutable
     data class HostedWidget(val hosted: HostedAppWidget) : PlacedGridContent
+    @Immutable
     data class Folder(val folder: HomeFolder, val apps: List<AppEntry>) : PlacedGridContent
+    @Immutable
     data class App(val app: AppEntry) : PlacedGridContent
 }
 
+@Immutable
 data class PlacedGridItem(
     val key: String,
     val row: Int,
@@ -29,6 +41,7 @@ data class PlacedGridItem(
     val content: PlacedGridContent
 )
 
+@Immutable
 data class HomePageContent(
     val pageIndex: Int,
     val showClockAndWidgets: Boolean,
