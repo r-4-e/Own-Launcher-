@@ -51,6 +51,9 @@ object SystemActivityMonitor {
     @Volatile
     private var lastSessionPackage: String? = null
 
+    @Volatile
+    private var lastNotificationCounts: Map<String, Int> = emptyMap()
+
     fun hasNotificationAccess(context: Context): Boolean {
         return runCatching {
             val flat = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners") ?: ""
@@ -110,6 +113,26 @@ object SystemActivityMonitor {
             lastNotificationCallActive = false
             lastNotificationCallTitle = ""
         }
+
+        val counts = mutableMapOf<String, Int>()
+        sbns?.forEach { sbn ->
+            val pkg = sbn.packageName
+            if (pkg.isNullOrBlank() || pkg == "com.example") return@forEach
+            val n = sbn.notification ?: return@forEach
+            if ((n.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return@forEach
+            if (n.category == Notification.CATEGORY_TRANSPORT) return@forEach
+            val isOngoing = (n.flags and Notification.FLAG_ONGOING_EVENT) != 0
+            val countOngoing = n.category in setOf(
+                Notification.CATEGORY_CALL,
+                Notification.CATEGORY_MESSAGE,
+                Notification.CATEGORY_EMAIL,
+                Notification.CATEGORY_SOCIAL
+            )
+            if (isOngoing && !countOngoing) return@forEach
+            val increment = n.number.coerceAtLeast(1)
+            counts[pkg] = (counts[pkg] ?: 0) + increment
+        }
+        lastNotificationCounts = counts.toMap()
     }
 
     fun updateMediaSessions(context: Context, listenerComponent: ComponentName) {
@@ -220,7 +243,8 @@ object SystemActivityMonitor {
                 musicArtist = resolvedArtist,
                 musicSourcePackage = lastSessionPackage,
                 hasNotificationAccess = notifGranted,
-                hasOverlayPermission = overlayGranted
+                hasOverlayPermission = overlayGranted,
+                notificationCounts = lastNotificationCounts
             )
         }
     }

@@ -1,23 +1,32 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Dock
+import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -39,17 +48,24 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.model.AppEntry
+import com.example.model.HomeFolder
 import com.example.model.LauncherConfig
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.resolveIconShape
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppContextMenuDialog(
     app: AppEntry,
     iconBitmap: ImageBitmap?,
     config: LauncherConfig,
+    folders: List<HomeFolder> = config.homeFolders,
+    containingFolder: HomeFolder? = folders.find { app.packageName in it.packages },
     onTogglePinHome: () -> Unit,
     onToggleDock: () -> Unit,
+    onAddToFolder: (String) -> Unit = {},
+    onCreateFolderWithApp: () -> Unit = {},
+    onRemoveFromFolder: (String) -> Unit = {},
     onRename: () -> Unit,
     onHide: () -> Unit,
     onAppInfo: () -> Unit,
@@ -57,6 +73,7 @@ fun AppContextMenuDialog(
 ) {
     val isPinned = app.packageName in config.pinnedHomePackages
     val isDocked = app.packageName in config.dockPackages
+    var showFolderPicker by remember(app.packageName) { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onDismiss) {
         LiquidGlassSurface(
@@ -77,7 +94,7 @@ fun AppContextMenuDialog(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.padding(bottom = 6.dp)
                 ) {
-                    val shape = resolveIconShape(config.iconShape)
+                    val shape = resolveIconShape(config.iconShape, config.iconCornerRadiusFraction)
                     if (iconBitmap != null) {
                         Image(
                             bitmap = iconBitmap,
@@ -89,8 +106,70 @@ fun AppContextMenuDialog(
                     }
                     Column {
                         Text(app.displayName, style = MaterialTheme.typography.titleMedium, color = Color.White)
-                        Text(app.category.title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Text(
+                            text = containingFolder?.let { "${app.category.title} • In ${it.name}" } ?: app.category.title,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
+                }
+
+                ContextMenuRow(
+                    icon = Icons.Rounded.Folder,
+                    label = if (showFolderPicker) "Choose Destination Folder…" else "Add to Folder",
+                    onClick = { showFolderPicker = !showFolderPicker },
+                    testTag = "context_add_to_folder"
+                )
+
+                AnimatedVisibility(visible = showFolderPicker) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    ) {
+                        folders.forEach { folder ->
+                            val alreadyInside = folder.id == containingFolder?.id
+                            AssistChip(
+                                onClick = { onAddToFolder(folder.id) },
+                                label = {
+                                    Text(
+                                        text = if (alreadyInside) "${folder.name} ✓" else "${folder.name} (${folder.packages.size})",
+                                        color = Color.White
+                                    )
+                                },
+                                colors = AssistChipDefaults.assistChipColors(
+                                    containerColor = if (alreadyInside) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        Color.White.copy(alpha = 0.14f)
+                                    }
+                                ),
+                                shape = CircleShape,
+                                modifier = Modifier.testTag("context_folder_target_${folder.id}")
+                            )
+                        }
+                        AssistChip(
+                            onClick = onCreateFolderWithApp,
+                            leadingIcon = {
+                                Icon(Icons.Rounded.CreateNewFolder, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                            },
+                            label = { Text("+ New Folder", color = MaterialTheme.colorScheme.primary) },
+                            colors = AssistChipDefaults.assistChipColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                            ),
+                            shape = CircleShape,
+                            modifier = Modifier.testTag("context_new_folder")
+                        )
+                    }
+                }
+
+                if (containingFolder != null) {
+                    ContextMenuRow(
+                        icon = Icons.Rounded.DriveFileMove,
+                        label = "Move Out to Home Screen",
+                        onClick = { onRemoveFromFolder(containingFolder.id) },
+                        testTag = "context_remove_from_folder"
+                    )
                 }
 
                 ContextMenuRow(

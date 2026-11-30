@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckBox
@@ -76,6 +78,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.model.CalendarWidgetStyle
+import com.example.model.ClockWidgetVariant
 import com.example.model.CustomPhotoWidget
 import com.example.model.DeviceTelemetry
 import com.example.model.FocusTimerState
@@ -126,7 +129,9 @@ fun CustomPhotoWidgetCard(
     onUpdateWidgetInline: ((CustomPhotoWidget) -> Unit)? = null,
     onToggleMediaPlay: () -> Unit = {},
     onSkipNext: () -> Unit = {},
-    onSkipPrevious: () -> Unit = {}
+    onSkipPrevious: () -> Unit = {},
+    onMoveEarlier: (() -> Unit)? = null,
+    onMoveLater: (() -> Unit)? = null
 ) {
     if (widget.widgetType == HomeWidgetType.PHOTO) {
         LegacyPhotoWidgetCard(
@@ -134,6 +139,8 @@ fun CustomPhotoWidgetCard(
             isEditMode = isEditMode,
             onClick = onClick,
             onRemove = onRemove,
+            onMoveEarlier = onMoveEarlier,
+            onMoveLater = onMoveLater,
             cornerRadiusDp = config.glassCornerRadiusDp,
             modifier = modifier
         )
@@ -204,39 +211,53 @@ fun CustomPhotoWidgetCard(
     ) {
         val innerContent: @Composable () -> Unit = {
             Box(modifier = Modifier.fillMaxSize()) {
+                val bgFile = widget.imagePath?.let { File(it) }?.takeIf { it.exists() }
+                if (bgFile != null) {
+                    AsyncImage(
+                        model = bgFile,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().clip(shape)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = if (isParchment) 0.25f else 0.44f))
+                    )
+                }
                 when (widget.widgetType) {
                     HomeWidgetType.CALENDAR -> ModularCalendarContent(
                         widget = widget,
                         config = config,
                         accent = accentColor,
-                        textColor = textColor,
-                        secondaryColor = secondaryTextColor
+                        textColor = if (bgFile != null) Color.White else textColor,
+                        secondaryColor = if (bgFile != null) Color.White.copy(alpha = 0.78f) else secondaryTextColor
                     )
                     HomeWidgetType.WEATHER -> ModularWeatherContent(
                         widget = widget,
                         accent = accentColor,
-                        textColor = textColor,
-                        secondaryColor = secondaryTextColor
+                        textColor = if (bgFile != null) Color.White else textColor,
+                        secondaryColor = if (bgFile != null) Color.White.copy(alpha = 0.78f) else secondaryTextColor
                     )
                     HomeWidgetType.CLOCK -> ModularClockContent(
                         widget = widget,
                         use24Hour = config.use24HourClock,
                         accent = accentColor,
-                        textColor = textColor,
-                        secondaryColor = secondaryTextColor
+                        textColor = if (bgFile != null) Color.White else textColor,
+                        secondaryColor = if (bgFile != null) Color.White.copy(alpha = 0.78f) else secondaryTextColor
                     )
                     HomeWidgetType.BATTERY -> ModularBatteryContent(
                         widget = widget,
                         telemetry = telemetry,
                         accent = accentColor,
-                        textColor = textColor,
-                        secondaryColor = secondaryTextColor
+                        textColor = if (bgFile != null) Color.White else textColor,
+                        secondaryColor = if (bgFile != null) Color.White.copy(alpha = 0.78f) else secondaryTextColor
                     )
                     HomeWidgetType.NOTES -> ModularChecklistContent(
                         widget = widget,
                         accent = accentColor,
-                        textColor = textColor,
-                        secondaryColor = secondaryTextColor,
+                        textColor = if (bgFile != null) Color.White else textColor,
+                        secondaryColor = if (bgFile != null) Color.White.copy(alpha = 0.78f) else secondaryTextColor,
                         onToggleLine = { updatedSubtitle ->
                             onUpdateWidgetInline?.invoke(widget.copy(customSubtitle = updatedSubtitle))
                         }
@@ -244,28 +265,28 @@ fun CustomPhotoWidgetCard(
                     HomeWidgetType.COUNTDOWN -> ModularCountdownContent(
                         widget = widget,
                         accent = accentColor,
-                        textColor = textColor,
-                        secondaryColor = secondaryTextColor
+                        textColor = if (bgFile != null) Color.White else textColor,
+                        secondaryColor = if (bgFile != null) Color.White.copy(alpha = 0.78f) else secondaryTextColor
                     )
                     HomeWidgetType.QUOTE -> ModularQuoteContent(
                         widget = widget,
                         accent = accentColor,
-                        textColor = textColor,
-                        secondaryColor = secondaryTextColor
+                        textColor = if (bgFile != null) Color.White else textColor,
+                        secondaryColor = if (bgFile != null) Color.White.copy(alpha = 0.78f) else secondaryTextColor
                     )
                     HomeWidgetType.MOON_PHASE -> ModularMoonContent(
                         widget = widget,
                         accent = accentColor,
-                        textColor = textColor,
-                        secondaryColor = secondaryTextColor
+                        textColor = if (bgFile != null) Color.White else textColor,
+                        secondaryColor = if (bgFile != null) Color.White.copy(alpha = 0.78f) else secondaryTextColor
                     )
                     HomeWidgetType.MEDIA_FOCUS -> ModularMediaContent(
                         widget = widget,
                         liveActivity = liveActivity,
                         timerState = timerState,
                         accent = accentColor,
-                        textColor = textColor,
-                        secondaryColor = secondaryTextColor,
+                        textColor = if (bgFile != null) Color.White else textColor,
+                        secondaryColor = if (bgFile != null) Color.White.copy(alpha = 0.78f) else secondaryTextColor,
                         onToggleMediaPlay = onToggleMediaPlay,
                         onSkipNext = onSkipNext,
                         onSkipPrevious = onSkipPrevious
@@ -276,6 +297,8 @@ fun CustomPhotoWidgetCard(
                 if (isEditMode) {
                     WidgetEditControlsOverlay(
                         widgetId = widget.id,
+                        onMoveEarlier = onMoveEarlier,
+                        onMoveLater = onMoveLater,
                         onEdit = onClick,
                         onRemove = onRemove,
                         modifier = Modifier.align(Alignment.TopEnd)
@@ -312,6 +335,8 @@ private fun LegacyPhotoWidgetCard(
     isEditMode: Boolean,
     onClick: () -> Unit,
     onRemove: () -> Unit,
+    onMoveEarlier: (() -> Unit)? = null,
+    onMoveLater: (() -> Unit)? = null,
     cornerRadiusDp: Float,
     modifier: Modifier = Modifier
 ) {
@@ -400,6 +425,8 @@ private fun LegacyPhotoWidgetCard(
         if (isEditMode) {
             WidgetEditControlsOverlay(
                 widgetId = widget.id,
+                onMoveEarlier = onMoveEarlier,
+                onMoveLater = onMoveLater,
                 onEdit = onClick,
                 onRemove = onRemove,
                 modifier = Modifier.align(Alignment.TopEnd)
@@ -411,23 +438,51 @@ private fun LegacyPhotoWidgetCard(
 @Composable
 private fun WidgetEditControlsOverlay(
     widgetId: String,
+    onMoveEarlier: (() -> Unit)? = null,
+    onMoveLater: (() -> Unit)? = null,
     onEdit: () -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier.padding(6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
+        if (onMoveEarlier != null) {
+            Surface(
+                onClick = onMoveEarlier,
+                shape = CircleShape,
+                color = Color(0xCC111827),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                modifier = Modifier.size(28.dp).testTag("move_earlier_widget_$widgetId")
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Move widget earlier", tint = Color.White, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+        if (onMoveLater != null) {
+            Surface(
+                onClick = onMoveLater,
+                shape = CircleShape,
+                color = Color(0xCC111827),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                modifier = Modifier.size(28.dp).testTag("move_later_widget_$widgetId")
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Move widget later", tint = Color.White, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
         Surface(
             onClick = onEdit,
             shape = CircleShape,
             color = Color(0xCC111827),
             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
-            modifier = Modifier.size(30.dp)
+            modifier = Modifier.size(28.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Edit, contentDescription = "Edit widget", tint = Color.White, modifier = Modifier.size(15.dp))
+                Icon(Icons.Rounded.Edit, contentDescription = "Edit widget", tint = Color.White, modifier = Modifier.size(14.dp))
             }
         }
         Surface(
@@ -435,10 +490,10 @@ private fun WidgetEditControlsOverlay(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.errorContainer,
             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.5f)),
-            modifier = Modifier.size(30.dp).testTag("remove_custom_widget_$widgetId")
+            modifier = Modifier.size(28.dp).testTag("remove_custom_widget_$widgetId")
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Close, contentDescription = "Remove widget", tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(15.dp))
+                Icon(Icons.Rounded.Close, contentDescription = "Remove widget", tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(14.dp))
             }
         }
     }
@@ -464,7 +519,26 @@ private fun ModularCalendarContent(
     val agendaNote = widget.customSubtitle.ifBlank { widget.caption.ifBlank { "No scheduled conflicts" } }
     val headerLabel = widget.customTitle.ifBlank { dayOfWeek }
 
-    if (widget.sizeSpan == WidgetSizeSpan.COMPACT_1X1) {
+    if (widget.sizeSpan.spanRows == 1) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = today.toString(),
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold,
+                color = accent
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(headerLabel, style = MaterialTheme.typography.labelSmall, color = secondaryColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (widget.sizeSpan.spanCols > 1) {
+                    Text("$monthName • $agendaNote", style = MaterialTheme.typography.labelMedium, color = textColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    } else if (widget.sizeSpan.spanCols <= 2) {
         Column(
             modifier = Modifier.fillMaxSize().padding(14.dp),
             verticalArrangement = Arrangement.SpaceBetween
@@ -593,7 +667,19 @@ private fun ModularWeatherContent(
     val condLabel = conditionAndUnit.replace(tempDisplay, "").trim(' ', '•', '-')
         .ifBlank { "Clear Sky" }
 
-    if (widget.sizeSpan == WidgetSizeSpan.COMPACT_1X1) {
+    if (widget.sizeSpan.spanRows == 1) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(Icons.Rounded.WbSunny, contentDescription = "Weather", tint = accent, modifier = Modifier.size(20.dp))
+            Text(tempDisplay, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = textColor)
+            if (widget.sizeSpan.spanCols > 1) {
+                Text("$city • $condLabel", style = MaterialTheme.typography.labelSmall, color = secondaryColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    } else if (widget.sizeSpan.spanCols <= 2) {
         Column(
             modifier = Modifier.fillMaxSize().padding(14.dp),
             verticalArrangement = Arrangement.SpaceBetween
@@ -651,71 +737,184 @@ private fun ModularClockContent(
             TimeZone.getTimeZone("GMT$sign$offsetHours")
         } else TimeZone.getDefault()
     }
+    val hourFmt = remember(use24Hour, tz) {
+        SimpleDateFormat(if (use24Hour) "HH" else "hh", Locale.getDefault()).apply { timeZone = tz }
+    }
+    val minFmt = remember(tz) { SimpleDateFormat("mm", Locale.getDefault()).apply { timeZone = tz } }
     val timeFmt = remember(use24Hour, tz) {
         SimpleDateFormat(if (use24Hour) "HH:mm" else "h:mm a", Locale.getDefault()).apply { timeZone = tz }
     }
+    val dateFmt = remember(tz) {
+        SimpleDateFormat("EEE, MMM d", Locale.getDefault()).apply { timeZone = tz }
+    }
     val cal = remember(now, tz) { Calendar.getInstance(tz).apply { time = now } }
 
-    if (widget.sizeSpan == WidgetSizeSpan.COMPACT_1X1) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(city, style = MaterialTheme.typography.labelSmall, color = accent, maxLines = 1)
-            // Analog Dial
-            Canvas(modifier = Modifier.size(66.dp)) {
-                val r = size.minDimension / 2f
-                val c = Offset(size.width / 2f, size.height / 2f)
-                drawCircle(color = textColor.copy(alpha = 0.08f), radius = r)
-                drawCircle(color = textColor.copy(alpha = 0.30f), radius = r, style = Stroke(width = 1.5.dp.toPx()))
-                val hour = (cal.get(Calendar.HOUR) + cal.get(Calendar.MINUTE) / 60f)
-                val minute = cal.get(Calendar.MINUTE).toFloat()
-                val hAng = (hour * 30f - 90f) * (PI / 180f)
-                val mAng = (minute * 6f - 90f) * (PI / 180f)
-                drawLine(
-                    color = textColor,
-                    start = c,
-                    end = Offset(c.x + (r * 0.50f) * cos(hAng).toFloat(), c.y + (r * 0.50f) * sin(hAng).toFloat()),
-                    strokeWidth = 3.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                drawLine(
-                    color = accent,
-                    start = c,
-                    end = Offset(c.x + (r * 0.72f) * cos(mAng).toFloat(), c.y + (r * 0.72f) * sin(mAng).toFloat()),
-                    strokeWidth = 2.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                drawCircle(color = accent, radius = 3.dp.toPx(), center = c)
-            }
-            Text(timeFmt.format(now), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = textColor)
-        }
-    } else {
+    if (widget.sizeSpan.spanRows == 1) {
         Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Rounded.Schedule, null, tint = accent, modifier = Modifier.size(16.dp))
-                    Text(city, style = MaterialTheme.typography.labelLarge, color = accent)
+            Column(verticalArrangement = Arrangement.Center) {
+                Text(
+                    text = timeFmt.format(now),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = textColor
+                )
+                if (widget.sizeSpan.spanCols > 1) {
+                    Text(
+                        text = "${dateFmt.format(now)} • $city",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = secondaryColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-                Text(timeFmt.format(now), style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold), color = textColor)
-                Text(tz.displayName, style = MaterialTheme.typography.labelSmall, color = secondaryColor, maxLines = 1)
             }
-            Canvas(modifier = Modifier.size(72.dp)) {
-                val r = size.minDimension / 2f
-                val c = Offset(size.width / 2f, size.height / 2f)
-                drawCircle(color = textColor.copy(alpha = 0.08f), radius = r)
-                drawCircle(color = accent.copy(alpha = 0.45f), radius = r, style = Stroke(width = 2.dp.toPx()))
-                val hour = (cal.get(Calendar.HOUR) + cal.get(Calendar.MINUTE) / 60f)
-                val minute = cal.get(Calendar.MINUTE).toFloat()
-                val hAng = (hour * 30f - 90f) * (PI / 180f)
-                val mAng = (minute * 6f - 90f) * (PI / 180f)
-                drawLine(textColor, c, Offset(c.x + (r * 0.50f) * cos(hAng).toFloat(), c.y + (r * 0.50f) * sin(hAng).toFloat()), 3.dp.toPx(), StrokeCap.Round)
-                drawLine(accent, c, Offset(c.x + (r * 0.74f) * cos(mAng).toFloat(), c.y + (r * 0.74f) * sin(mAng).toFloat()), 2.dp.toPx(), StrokeCap.Round)
+            if (widget.sizeSpan.spanCols >= 4) {
+                Text(city, style = MaterialTheme.typography.labelMedium, color = accent)
+            }
+        }
+        return
+    }
+
+    when (widget.clockVariant) {
+        ClockWidgetVariant.STACKED_BOLD -> {
+            val hours = hourFmt.format(now)
+            val mins = minFmt.format(now)
+            if (widget.sizeSpan.spanCols <= 2) {
+                Box(
+                    modifier = Modifier.fillMaxSize().padding(10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = hours,
+                            fontSize = 54.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-2).sp,
+                            color = secondaryColor.copy(alpha = 0.85f)
+                        )
+                        Text(
+                            text = mins,
+                            fontSize = 54.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-2).sp,
+                            color = textColor
+                        )
+                    }
+                    if (widget.customTitle.isNotBlank()) {
+                        Text(
+                            text = widget.customTitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accent,
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(hours, fontSize = 58.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-2).sp, color = secondaryColor)
+                        Text(mins, fontSize = 58.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-2).sp, color = textColor)
+                    }
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(city, style = MaterialTheme.typography.labelLarge, color = accent)
+                        Text(dateFmt.format(now), style = MaterialTheme.typography.bodyMedium, color = textColor)
+                        Text(tz.displayName, style = MaterialTheme.typography.labelSmall, color = secondaryColor, maxLines = 1)
+                    }
+                }
+            }
+        }
+        ClockWidgetVariant.DIGITAL_GLASS, ClockWidgetVariant.EDITORIAL_SERIF -> {
+            val isSerif = widget.clockVariant == ClockWidgetVariant.EDITORIAL_SERIF
+            Column(
+                modifier = Modifier.fillMaxSize().padding(14.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = if (widget.sizeSpan.spanCols <= 2) Alignment.CenterHorizontally else Alignment.Start
+            ) {
+                Text(city, style = MaterialTheme.typography.labelSmall, color = accent, maxLines = 1)
+                Text(
+                    text = timeFmt.format(now),
+                    fontFamily = if (isSerif) PlayfairDisplayFamily else MaterialTheme.typography.displaySmall.fontFamily,
+                    fontStyle = if (isSerif) FontStyle.Italic else FontStyle.Normal,
+                    fontSize = if (widget.sizeSpan.spanCols <= 2) 32.sp else 44.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = textColor,
+                    maxLines = 1
+                )
+                Text(dateFmt.format(now), style = MaterialTheme.typography.labelSmall, color = secondaryColor, maxLines = 1)
+            }
+        }
+        ClockWidgetVariant.ANALOG_DIAL -> {
+            if (widget.sizeSpan.spanCols <= 2) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(city, style = MaterialTheme.typography.labelSmall, color = accent, maxLines = 1)
+                    Canvas(modifier = Modifier.size(66.dp)) {
+                        val r = size.minDimension / 2f
+                        val c = Offset(size.width / 2f, size.height / 2f)
+                        drawCircle(color = textColor.copy(alpha = 0.08f), radius = r)
+                        drawCircle(color = textColor.copy(alpha = 0.30f), radius = r, style = Stroke(width = 1.5.dp.toPx()))
+                        val hour = (cal.get(Calendar.HOUR) + cal.get(Calendar.MINUTE) / 60f)
+                        val minute = cal.get(Calendar.MINUTE).toFloat()
+                        val hAng = (hour * 30f - 90f) * (PI / 180f)
+                        val mAng = (minute * 6f - 90f) * (PI / 180f)
+                        drawLine(
+                            color = textColor,
+                            start = c,
+                            end = Offset(c.x + (r * 0.50f) * cos(hAng).toFloat(), c.y + (r * 0.50f) * sin(hAng).toFloat()),
+                            strokeWidth = 3.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                        drawLine(
+                            color = accent,
+                            start = c,
+                            end = Offset(c.x + (r * 0.72f) * cos(mAng).toFloat(), c.y + (r * 0.72f) * sin(mAng).toFloat()),
+                            strokeWidth = 2.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                        drawCircle(color = accent, radius = 3.dp.toPx(), center = c)
+                    }
+                    Text(timeFmt.format(now), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = textColor)
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Rounded.Schedule, null, tint = accent, modifier = Modifier.size(16.dp))
+                            Text(city, style = MaterialTheme.typography.labelLarge, color = accent)
+                        }
+                        Text(timeFmt.format(now), style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold), color = textColor)
+                        Text(dateFmt.format(now), style = MaterialTheme.typography.labelSmall, color = secondaryColor, maxLines = 1)
+                    }
+                    Canvas(modifier = Modifier.size(72.dp)) {
+                        val r = size.minDimension / 2f
+                        val c = Offset(size.width / 2f, size.height / 2f)
+                        drawCircle(color = textColor.copy(alpha = 0.08f), radius = r)
+                        drawCircle(color = accent.copy(alpha = 0.45f), radius = r, style = Stroke(width = 2.dp.toPx()))
+                        val hour = (cal.get(Calendar.HOUR) + cal.get(Calendar.MINUTE) / 60f)
+                        val minute = cal.get(Calendar.MINUTE).toFloat()
+                        val hAng = (hour * 30f - 90f) * (PI / 180f)
+                        val mAng = (minute * 6f - 90f) * (PI / 180f)
+                        drawLine(textColor, c, Offset(c.x + (r * 0.50f) * cos(hAng).toFloat(), c.y + (r * 0.50f) * sin(hAng).toFloat()), 3.dp.toPx(), StrokeCap.Round)
+                        drawLine(accent, c, Offset(c.x + (r * 0.74f) * cos(mAng).toFloat(), c.y + (r * 0.74f) * sin(mAng).toFloat()), 2.dp.toPx(), StrokeCap.Round)
+                    }
+                }
             }
         }
     }
@@ -729,6 +928,22 @@ private fun ModularBatteryContent(
     textColor: Color,
     secondaryColor: Color
 ) {
+    if (widget.sizeSpan.spanRows == 1) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(Icons.Rounded.BatteryChargingFull, null, tint = accent, modifier = Modifier.size(18.dp))
+                Text("${telemetry.batteryPercent}%", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = textColor)
+            }
+            if (widget.sizeSpan.spanCols > 1) {
+                Text(telemetry.networkLabel, style = MaterialTheme.typography.labelSmall, color = accent, maxLines = 1)
+            }
+        }
+        return
+    }
     val label = widget.customTitle.ifBlank { "Device Power" }
     Column(
         modifier = Modifier.fillMaxSize().padding(14.dp),
@@ -891,7 +1106,7 @@ private fun ModularQuoteContent(
             text = quote,
             fontFamily = PlayfairDisplayFamily,
             fontStyle = FontStyle.Italic,
-            fontSize = if (widget.sizeSpan == WidgetSizeSpan.COMPACT_1X1) 13.sp else 16.sp,
+            fontSize = if (widget.sizeSpan.spanCols <= 2) 13.sp else 16.sp,
             lineHeight = 20.sp,
             color = textColor,
             maxLines = 4,

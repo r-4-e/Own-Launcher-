@@ -23,7 +23,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -34,6 +36,7 @@ import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -64,10 +67,12 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.model.AppEntry
@@ -302,6 +307,33 @@ fun WallpaperBackdrop(
     }
 }
 
+@Composable
+fun NotificationBadgeBubble(
+    count: Int,
+    modifier: Modifier = Modifier
+) {
+    if (count <= 0) return
+    val text = if (count > 999) "999+" else count.toString()
+    Box(
+        modifier = modifier
+            .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
+            .clip(CircleShape)
+            .background(Color(0xFFFF3B30), CircleShape)
+            .border(1.dp, Color(0x44000000), CircleShape)
+            .padding(horizontal = if (text.length > 1) 5.dp else 0.dp)
+            .testTag("notification_badge_bubble"),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            color = Color.White,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AppIconTile(
@@ -310,6 +342,7 @@ fun AppIconTile(
     config: LauncherConfig,
     showLabel: Boolean = config.showAppLabels,
     isEditMode: Boolean = false,
+    notificationCount: Int = 0,
     onRemoveFromHome: (() -> Unit)? = null,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -602,6 +635,11 @@ fun AppIconTile(
                         )
                     }
                 }
+            } else if (config.showNotificationBadges && notificationCount > 0) {
+                NotificationBadgeBubble(
+                    count = notificationCount,
+                    modifier = Modifier.offset(x = 5.dp, y = (-5).dp)
+                )
             }
         }
 
@@ -636,6 +674,8 @@ fun HomeFolderTile(
     appIcons: Map<String, ImageBitmap>,
     config: LauncherConfig,
     isEditMode: Boolean = false,
+    notificationCount: Int = 0,
+    onRemove: (() -> Unit)? = null,
     onClick: () -> Unit,
     onLongClick: () -> Unit = onClick,
     modifier: Modifier = Modifier
@@ -686,59 +726,87 @@ fun HomeFolderTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        LiquidGlassSurface(
-            shape = shape,
-            glassIntensity = config.glassIntensity.coerceAtLeast(0.72f),
-            specularBorders = config.specularBorders,
-            blendPreset = config.blendPreset,
-            modifier = Modifier.size(iconSize)
-        ) {
-            val previewApps = folderApps.take(4)
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(7.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-                horizontalAlignment = Alignment.CenterHorizontally
+        Box(contentAlignment = Alignment.TopEnd) {
+            LiquidGlassSurface(
+                shape = shape,
+                glassIntensity = config.glassIntensity.coerceAtLeast(0.72f),
+                specularBorders = config.specularBorders,
+                blendPreset = config.blendPreset,
+                modifier = Modifier.size(iconSize)
             ) {
-                for (rowIdx in 0 until 2) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        for (colIdx in 0 until 2) {
-                            val app = previewApps.getOrNull(rowIdx * 2 + colIdx)
-                            val miniShape = RoundedCornerShape(5.dp)
-                            val bmp = app?.let { appIcons[it.packageName] }
-                            Box(
-                                modifier = Modifier
-                                    .size((iconSize - 18.dp) / 2f)
-                                    .clip(miniShape)
-                                    .background(
-                                        if (app != null) Color.White.copy(alpha = 0.14f)
-                                        else Color.Transparent
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (bmp != null) {
-                                    Image(
-                                        bitmap = bmp,
-                                        contentDescription = app.displayName,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize().clip(miniShape)
-                                    )
-                                } else if (app != null) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Apps,
-                                        contentDescription = app.displayName,
-                                        tint = Color.White.copy(alpha = 0.85f),
-                                        modifier = Modifier.size(12.dp)
-                                    )
+                val previewApps = folderApps.take(4)
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    for (rowIdx in 0 until 2) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            for (colIdx in 0 until 2) {
+                                val app = previewApps.getOrNull(rowIdx * 2 + colIdx)
+                                val miniShape = RoundedCornerShape(5.dp)
+                                val bmp = app?.let { appIcons[it.packageName] }
+                                Box(
+                                    modifier = Modifier
+                                        .size((iconSize - 18.dp) / 2f)
+                                        .clip(miniShape)
+                                        .background(
+                                            if (app != null) Color.White.copy(alpha = 0.14f)
+                                            else Color.Transparent
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (bmp != null) {
+                                        Image(
+                                            bitmap = bmp,
+                                            contentDescription = app.displayName,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize().clip(miniShape)
+                                        )
+                                    } else if (app != null) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Apps,
+                                            contentDescription = app.displayName,
+                                            tint = Color.White.copy(alpha = 0.85f),
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
+            }
+
+            if (isEditMode && onRemove != null) {
+                Surface(
+                    onClick = onRemove,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.6f)),
+                    modifier = Modifier
+                        .offset(x = 4.dp, y = (-4).dp)
+                        .size(22.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Remove,
+                            contentDescription = "Ungroup ${folder.name}",
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            } else if (config.showNotificationBadges && notificationCount > 0) {
+                NotificationBadgeBubble(
+                    count = notificationCount,
+                    modifier = Modifier.offset(x = 5.dp, y = (-5).dp)
+                )
             }
         }
 
@@ -760,6 +828,183 @@ fun HomeFolderTile(
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.width(iconSize + 14.dp)
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun LargeHomeFolderTile(
+    folder: HomeFolder,
+    folderApps: List<AppEntry>,
+    appIcons: Map<String, ImageBitmap>,
+    config: LauncherConfig,
+    isEditMode: Boolean = false,
+    notificationCount: Int = 0,
+    onLaunchApp: (AppEntry) -> Unit,
+    onOpenFolder: () -> Unit,
+    onRemove: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val shape = RoundedCornerShape(config.glassCornerRadiusDp.coerceIn(20f, 32f).dp)
+    val iconShape = resolveIconShape(config.iconShape, config.iconCornerRadiusFraction)
+
+    Column(
+        modifier = modifier
+            .testTag("large_home_folder_tile_${folder.id}")
+            .padding(2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.TopEnd
+        ) {
+            LiquidGlassSurface(
+                shape = shape,
+                glassIntensity = config.glassIntensity.coerceAtLeast(0.75f),
+                specularBorders = config.specularBorders,
+                blendPreset = config.blendPreset,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .combinedClickable(
+                        onClick = { onOpenFolder() },
+                        onLongClick = {
+                            if (config.hapticsEnabled) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                            onOpenFolder()
+                        }
+                    )
+            ) {
+                val directApps = folderApps.take(8)
+                val hasOverflow = folderApps.size > 8
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    for (r in 0 until 3) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            for (c in 0 until 3) {
+                                val slotIdx = r * 3 + c
+                                if (slotIdx == 8 && (hasOverflow || folderApps.size < 9)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxSize()
+                                            .clip(iconShape)
+                                            .background(Color.White.copy(alpha = 0.12f))
+                                            .combinedClickable(onClick = onOpenFolder),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.MoreHoriz,
+                                            contentDescription = "Open ${folder.name}",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                } else {
+                                    val app = directApps.getOrNull(slotIdx)
+                                    val bmp = app?.let { appIcons[it.packageName] }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxSize()
+                                            .clip(iconShape)
+                                            .background(if (app != null) Color.White.copy(alpha = 0.10f) else Color.Transparent)
+                                            .then(
+                                                if (app != null) {
+                                                    Modifier.combinedClickable(
+                                                        onClick = {
+                                                            if (config.hapticsEnabled) {
+                                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            }
+                                                            onLaunchApp(app)
+                                                        },
+                                                        onLongClick = onOpenFolder
+                                                    )
+                                                } else Modifier
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (bmp != null) {
+                                            Image(
+                                                bitmap = bmp,
+                                                contentDescription = app.displayName,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize().clip(iconShape)
+                                            )
+                                        } else if (app != null) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Apps,
+                                                contentDescription = app.displayName,
+                                                tint = Color.White.copy(alpha = 0.85f),
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (isEditMode && onRemove != null) {
+                Surface(
+                    onClick = onRemove,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.6f)),
+                    modifier = Modifier
+                        .offset(x = 4.dp, y = (-4).dp)
+                        .size(24.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Remove,
+                            contentDescription = "Ungroup ${folder.name}",
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            } else if (config.showNotificationBadges && notificationCount > 0) {
+                NotificationBadgeBubble(
+                    count = notificationCount,
+                    modifier = Modifier.offset(x = 5.dp, y = (-5).dp)
+                )
+            }
+        }
+
+        if (config.showAppLabels) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = folder.name,
+                style = MaterialTheme.typography.labelMedium.merge(
+                    TextStyle(
+                        color = Color.White,
+                        shadow = Shadow(
+                            color = Color.Black.copy(alpha = 0.78f),
+                            offset = Offset(0f, 1.5f),
+                            blurRadius = 4f
+                        )
+                    )
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
             )
         }
     }

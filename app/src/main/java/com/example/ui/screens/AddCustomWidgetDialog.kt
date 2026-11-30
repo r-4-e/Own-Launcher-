@@ -53,6 +53,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,6 +65,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.model.ClockWidgetVariant
 import com.example.model.CuratedArtwork
 import com.example.model.CustomPhotoWidget
 import com.example.model.DeviceTelemetry
@@ -97,7 +99,7 @@ fun AddCustomWidgetDialog(
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     var widgetType by remember(existingWidget?.id) {
-        mutableStateOf(existingWidget?.widgetType ?: HomeWidgetType.CALENDAR)
+        mutableStateOf(existingWidget?.widgetType ?: HomeWidgetType.PHOTO)
     }
     var imagePath by remember(existingWidget?.id) { mutableStateOf(existingWidget?.imagePath) }
     var selectedArtwork by remember(existingWidget?.id) {
@@ -107,12 +109,16 @@ fun AddCustomWidgetDialog(
         mutableStateOf(existingWidget?.surfaceStyle ?: WidgetSurfaceStyle.CLEAR_GLASS)
     }
     var sizeSpan by remember(existingWidget?.id) {
-        mutableStateOf(
-            existingWidget?.sizeSpan ?: if (widgetType == HomeWidgetType.CALENDAR) WidgetSizeSpan.WIDE_2X1 else WidgetSizeSpan.COMPACT_1X1
-        )
+        mutableStateOf(existingWidget?.sizeSpan ?: WidgetSizeSpan.COMPACT_1X1)
     }
     var pageIndex by remember(existingWidget?.id, defaultPageIndex) {
-        mutableStateOf(existingWidget?.pageIndex ?: defaultPageIndex.coerceAtLeast(0))
+        mutableIntStateOf(existingWidget?.pageIndex ?: defaultPageIndex.coerceAtLeast(0))
+    }
+    var orderIndex by remember(existingWidget?.id) {
+        mutableIntStateOf(existingWidget?.orderIndex ?: 0)
+    }
+    var clockVariant by remember(existingWidget?.id) {
+        mutableStateOf(existingWidget?.clockVariant ?: ClockWidgetVariant.STACKED_BOLD)
     }
     var caption by remember(existingWidget?.id) { mutableStateOf(existingWidget?.caption.orEmpty()) }
     var customTitle by remember(existingWidget?.id) { mutableStateOf(existingWidget?.customTitle.orEmpty()) }
@@ -120,21 +126,30 @@ fun AddCustomWidgetDialog(
     var accentHex by remember(existingWidget?.id) { mutableStateOf(existingWidget?.accentHex) }
     var hueSlider by remember(existingWidget?.id) { mutableFloatStateOf(200f) }
     var isSavingImage by remember { mutableStateOf(false) }
+    var imageLoadError by remember { mutableStateOf<String?>(null) }
+
+    fun handlePickedUri(uri: Uri?) {
+        if (uri == null) return
+        scope.launch {
+            isSavingImage = true
+            imageLoadError = null
+            val persisted = onPersistWidgetImage(uri)
+            if (persisted != null) {
+                imagePath = persisted
+            } else {
+                imageLoadError = "Could not import selected image. Try 'Browse Files'."
+            }
+            isSavingImage = false
+        }
+    }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                isSavingImage = true
-                val persisted = onPersistWidgetImage(uri)
-                if (persisted != null) {
-                    imagePath = persisted
-                }
-                isSavingImage = false
-            }
-        }
-    }
+    ) { uri -> handlePickedUri(uri) }
+
+    val fileImagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri -> handlePickedUri(uri) }
 
     val mappedFrame = when (surfaceStyle) {
         WidgetSurfaceStyle.GILDED_GOLD -> PhotoWidgetFrameStyle.GILDED_GOLD
@@ -144,7 +159,7 @@ fun AddCustomWidgetDialog(
     }
 
     val previewWidget = remember(
-        existingWidget?.id, widgetType, imagePath, selectedArtwork, mappedFrame, surfaceStyle, sizeSpan, caption, customTitle, customSubtitle, accentHex, pageIndex
+        existingWidget?.id, widgetType, imagePath, selectedArtwork, mappedFrame, surfaceStyle, sizeSpan, caption, customTitle, customSubtitle, accentHex, pageIndex, orderIndex, clockVariant
     ) {
         CustomPhotoWidget(
             id = existingWidget?.id ?: java.util.UUID.randomUUID().toString(),
@@ -158,7 +173,9 @@ fun AddCustomWidgetDialog(
             customTitle = customTitle.trim(),
             customSubtitle = customSubtitle.trim(),
             accentHex = accentHex,
-            pageIndex = pageIndex
+            pageIndex = pageIndex,
+            orderIndex = orderIndex,
+            clockVariant = clockVariant
         )
     }
 
@@ -236,9 +253,12 @@ fun AddCustomWidgetDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             val previewWidthFraction = when (sizeSpan) {
-                                WidgetSizeSpan.COMPACT_1X1 -> 0.52f
+                                WidgetSizeSpan.MINI_1X1 -> 0.34f
+                                WidgetSizeSpan.PILL_2X1 -> 0.56f
+                                WidgetSizeSpan.COMPACT_1X1 -> 0.54f
+                                WidgetSizeSpan.WIDE_4X1 -> 0.96f
                                 WidgetSizeSpan.WIDE_2X1 -> 0.96f
-                                WidgetSizeSpan.FEATURED_2X2 -> 0.88f
+                                WidgetSizeSpan.FEATURED_2X2 -> 0.92f
                             }
                             val previewHeight = HomeLayoutPacker.widgetHeightDp(previewWidget).coerceAtMost(200).dp
                             CustomPhotoWidgetCard(
@@ -315,20 +335,31 @@ fun AddCustomWidgetDialog(
                                     ) {
                                         FilledTonalButton(
                                             onClick = {
-                                                imagePickerLauncher.launch(
-                                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                                )
+                                                runCatching {
+                                                    imagePickerLauncher.launch(
+                                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                    )
+                                                }.onFailure {
+                                                    fileImagePickerLauncher.launch("image/*")
+                                                }
                                             },
                                             enabled = !isSavingImage,
                                             modifier = Modifier.weight(1f).testTag("widget_pick_device_image")
                                         ) {
                                             Icon(Icons.Rounded.AddPhotoAlternate, null, modifier = Modifier.size(18.dp))
-                                            Spacer(modifier = Modifier.size(8.dp))
+                                            Spacer(modifier = Modifier.size(6.dp))
                                             Text(
-                                                if (isSavingImage) "Loading Photo..."
-                                                else if (imagePath != null) "Change Phone Photo"
-                                                else "Choose Phone Photo"
+                                                if (isSavingImage) "Loading..."
+                                                else if (imagePath != null) "Change Photo"
+                                                else "Choose Photo"
                                             )
+                                        }
+                                        OutlinedButton(
+                                            onClick = { fileImagePickerLauncher.launch("image/*") },
+                                            enabled = !isSavingImage,
+                                            modifier = Modifier.testTag("widget_pick_file_image")
+                                        ) {
+                                            Text("Browse Files")
                                         }
                                         if (imagePath != null) {
                                             OutlinedButton(
@@ -336,10 +367,15 @@ fun AddCustomWidgetDialog(
                                                 modifier = Modifier.testTag("widget_clear_custom_photo")
                                             ) {
                                                 Icon(Icons.Rounded.PhotoLibrary, null, modifier = Modifier.size(16.dp))
-                                                Spacer(modifier = Modifier.size(6.dp))
-                                                Text("Use Art")
                                             }
                                         }
+                                    }
+                                    if (imageLoadError != null) {
+                                        Text(
+                                            text = imageLoadError.orEmpty(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
                                     }
                                     FlowRow(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -409,6 +445,25 @@ fun AddCustomWidgetDialog(
                                     )
                                 }
                                 HomeWidgetType.CLOCK -> {
+                                    Text(
+                                        text = "Clock Style",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = Color.White.copy(alpha = 0.8f)
+                                    )
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        ClockWidgetVariant.entries.forEach { variant ->
+                                            FilterChip(
+                                                selected = clockVariant == variant,
+                                                onClick = { clockVariant = variant },
+                                                label = { Text(variant.title) },
+                                                shape = CircleShape,
+                                                modifier = Modifier.testTag("widget_clock_variant_${variant.name}")
+                                            )
+                                        }
+                                    }
                                     OutlinedTextField(
                                         value = customTitle,
                                         onValueChange = { customTitle = it },
@@ -497,6 +552,43 @@ fun AddCustomWidgetDialog(
                                         colors = fieldColors,
                                         modifier = Modifier.fillMaxWidth()
                                     )
+                                }
+                            }
+
+                            if (widgetType != HomeWidgetType.PHOTO) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            runCatching {
+                                                imagePickerLauncher.launch(
+                                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                )
+                                            }.onFailure {
+                                                fileImagePickerLauncher.launch("image/*")
+                                            }
+                                        },
+                                        enabled = !isSavingImage,
+                                        modifier = Modifier.weight(1f).testTag("widget_optional_bg_image")
+                                    ) {
+                                        Icon(Icons.Rounded.AddPhotoAlternate, null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.size(6.dp))
+                                        Text(if (imagePath != null) "Change Background Photo" else "Background Photo (Optional)")
+                                    }
+                                    OutlinedButton(
+                                        onClick = { fileImagePickerLauncher.launch("image/*") },
+                                        enabled = !isSavingImage
+                                    ) {
+                                        Text("Files")
+                                    }
+                                    if (imagePath != null) {
+                                        TextButton(onClick = { imagePath = null }) {
+                                            Text("Clear", color = MaterialTheme.colorScheme.error)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -605,6 +697,39 @@ fun AddCustomWidgetDialog(
                                         shape = CircleShape,
                                         modifier = Modifier.testTag("widget_size_chip_${span.name}")
                                     )
+                                }
+                            }
+                        }
+                    }
+
+                    // Grid Position (Order on page)
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Grid Position (Order #$orderIndex)",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedButton(
+                                    onClick = { orderIndex = (orderIndex - 1).coerceAtLeast(0) },
+                                    modifier = Modifier.testTag("widget_order_minus")
+                                ) {
+                                    Text("← Earlier")
+                                }
+                                OutlinedButton(
+                                    onClick = { orderIndex = (orderIndex + 1).coerceAtMost(40) },
+                                    modifier = Modifier.testTag("widget_order_plus")
+                                ) {
+                                    Text("Later →")
+                                }
+                                if (orderIndex != 0) {
+                                    TextButton(onClick = { orderIndex = 0 }) {
+                                        Text("Top (0)")
+                                    }
                                 }
                             }
                         }

@@ -129,6 +129,7 @@ fun CustomizationStudioSheet(
     onOpenNotificationAccess: () -> Unit,
     onSyncSystemWallpaper: () -> Unit,
     onRebuildFolders: () -> Unit,
+    onScatterAllApps: () -> Unit = {},
     onUnhideApp: (AppEntry) -> Unit,
     onOpenLockScreen: () -> Unit,
     onOpenDefaultLauncher: () -> Unit,
@@ -352,9 +353,9 @@ fun CustomizationStudioSheet(
                                 ) {
                                     Text(
                                         if (uiState.liveActivity.hasNotificationAccess) {
-                                            "Media & Song Title Sync Active ✓"
+                                            "Notification Badges & Media Sync Active ✓"
                                         } else {
-                                            "Enable Live Media Track Sync"
+                                            "Enable Notification Access (Badges & Media)"
                                         }
                                     )
                                 }
@@ -362,20 +363,43 @@ fun CustomizationStudioSheet(
                         }
 
                         item {
-                            StudioSectionCard(config = config, title = "Home Layout & Folders") {
+                            StudioSectionCard(config = config, title = "Home Layout, Badges & Folders") {
                                 StudioToggleRow(
-                                    title = "Auto-Group iOS Home Folders",
-                                    subtitle = "Organize Google, Communications, Media & more on Home",
+                                    title = "Notification Count Bubbles",
+                                    subtitle = "Show iOS red unread notification counts on icons & folders",
+                                    checked = config.showNotificationBadges,
+                                    onCheckedChange = { c -> onUpdateConfig { it.copy(showNotificationBadges = c) } }
+                                )
+                                StudioToggleRow(
+                                    title = "Home Bottom Search Pill",
+                                    subtitle = "Show compact Search pill above the bottom dock",
+                                    checked = config.showHomeSearchBar,
+                                    onCheckedChange = { c -> onUpdateConfig { it.copy(showHomeSearchBar = c) } }
+                                )
+                                StudioToggleRow(
+                                    title = "Essential Home Folders",
+                                    subtitle = "Keep only Google, Daily Use & Games in folders; scatter rest across pages",
                                     checked = config.autoGroupHomeFolders,
                                     onCheckedChange = { c -> onUpdateConfig { it.copy(autoGroupHomeFolders = c) } }
                                 )
-                                FilledTonalButton(
-                                    onClick = onRebuildFolders,
-                                    modifier = Modifier.fillMaxWidth().testTag("studio_rebuild_folders_button")
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.size(8.dp))
-                                    Text("Organize All Apps into iOS Folders")
+                                    FilledTonalButton(
+                                        onClick = onRebuildFolders,
+                                        modifier = Modifier.weight(1f).testTag("studio_rebuild_folders_button")
+                                    ) {
+                                        Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.size(6.dp))
+                                        Text("Essential Folders")
+                                    }
+                                    FilledTonalButton(
+                                        onClick = onScatterAllApps,
+                                        modifier = Modifier.weight(1f).testTag("studio_scatter_apps_button")
+                                    ) {
+                                        Text("Scatter All Apps")
+                                    }
                                 }
                             }
                         }

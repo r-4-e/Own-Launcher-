@@ -358,6 +358,7 @@ fun SpotlightSearchOverlay(
                                                 app = app,
                                                 iconBitmap = uiState.appIcons[app.packageName],
                                                 config = config.copy(showAppLabels = true),
+                                                notificationCount = uiState.liveActivity.notificationCounts[app.packageName] ?: 0,
                                                 onClick = { onLaunchApp(app) },
                                                 onLongClick = { onLongPressApp(app) }
                                             )

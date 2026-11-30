@@ -55,8 +55,8 @@ import com.example.ui.components.AssistiveTouchOrb
 import com.example.ui.components.LocalAetherVisualConfig
 import com.example.ui.screens.AddCustomWidgetDialog
 import com.example.ui.screens.AppContextMenuDialog
-import com.example.ui.screens.AppDrawerSheet
 import com.example.ui.screens.ControlCenterOverlay
+import com.example.ui.screens.CreateFolderDialog
 import com.example.ui.screens.CustomizationStudioSheet
 import com.example.ui.screens.FolderOverlayDialog
 import com.example.ui.screens.HomeCustomizeSheet
@@ -97,6 +97,7 @@ class MainActivity : ComponentActivity() {
             var totalHomePages by remember { mutableIntStateOf(1) }
             var pendingWidgetPage by remember { mutableIntStateOf(0) }
             var pendingWidgetSpan by remember { mutableStateOf(WidgetSizeSpan.WIDE_2X1) }
+            var pendingFolderSeedPkg by remember { mutableStateOf<String?>(null) }
 
             fun commitHostedWidget(appWidgetId: Int) {
                 val info = runCatching {
@@ -203,12 +204,12 @@ class MainActivity : ComponentActivity() {
             }
 
             val hasActiveOverlay = uiState.showLockScreen ||
-                uiState.showAppDrawer ||
                 uiState.showControlCenter ||
                 uiState.showSpotlight ||
                 uiState.showCustomizationStudio ||
                 uiState.showHomeCustomizeSheet ||
                 uiState.showAddWidgetDialog ||
+                uiState.showCreateFolderDialog ||
                 uiState.expandedFolder != null ||
                 uiState.contextMenuApp != null ||
                 uiState.renameTargetApp != null ||
@@ -216,11 +217,11 @@ class MainActivity : ComponentActivity() {
 
             val targetBlur = if (
                 uiState.config.blurEnabled && (
-                    uiState.showAppDrawer ||
-                        uiState.showControlCenter ||
+                    uiState.showControlCenter ||
                         uiState.showSpotlight ||
                         uiState.showCustomizationStudio ||
                         uiState.showAddWidgetDialog ||
+                        uiState.showCreateFolderDialog ||
                         uiState.expandedFolder != null
                     )
             ) 14.dp else 0.dp
@@ -236,6 +237,10 @@ class MainActivity : ComponentActivity() {
                     uiState.showLockScreen -> viewModel.unlockScreen()
                     uiState.renameTargetApp != null -> viewModel.dismissRenameDialog()
                     uiState.contextMenuApp != null -> viewModel.dismissContextMenu()
+                    uiState.showCreateFolderDialog -> {
+                        pendingFolderSeedPkg = null
+                        viewModel.dismissCreateFolderDialog()
+                    }
                     uiState.expandedFolder != null -> viewModel.dismissFolder()
                     uiState.showAddWidgetDialog -> viewModel.dismissAddWidgetDialog()
                     uiState.showHomeCustomizeSheet -> viewModel.dismissHomeCustomizeSheet()
@@ -267,19 +272,16 @@ class MainActivity : ComponentActivity() {
                             onToggleMedia = viewModel::toggleMediaPlay,
                             onSkipMedia = viewModel::skipTrack,
                             onPreviousMedia = viewModel::previousTrack,
-                            onOpenDrawer = {
-                                viewModel.selectDrawerCategory(null)
-                                viewModel.openAppDrawer()
-                            },
-                            onOpenDrawerCategory = { category ->
-                                viewModel.selectDrawerCategory(category)
-                                viewModel.openAppDrawer()
-                            },
+                            onOpenSearch = viewModel::openSpotlight,
                             onOpenControlCenter = viewModel::openControlCenter,
                             onOpenStudio = viewModel::openCustomizationStudio,
                             onOpenHomeCustomize = viewModel::openHomeCustomizeSheet,
                             onOpenAddWidget = { existing, pageIdx ->
                                 viewModel.openAddWidgetDialog(existing, pageIdx)
+                            },
+                            onOpenCreateFolder = {
+                                pendingFolderSeedPkg = null
+                                viewModel.openCreateFolderDialog()
                             },
                             onCreateNewHomePage = { openWidget, count ->
                                 viewModel.createNewHomePage(openWidget, count)
@@ -294,6 +296,12 @@ class MainActivity : ComponentActivity() {
                                 runCatching { appWidgetHost.deleteAppWidgetId(id) }
                                 viewModel.removeHostedAppWidget(id)
                             },
+                            onMoveCustomWidget = { id, delta -> viewModel.moveCustomWidget(id, delta, null) },
+                            onMoveHostedWidget = { id, delta -> viewModel.moveHostedWidget(id, delta, null) },
+                            onMoveFolder = { id, delta -> viewModel.moveFolderPosition(id, delta, null) },
+                            onDeleteFolder = viewModel::deleteFolder,
+                            onMoveHomeApp = viewModel::moveHomeApp,
+                            onSelectEditItem = viewModel::selectEditItem,
                             onTriggerDoubleTap = {
                                 viewModel.triggerGestureAction(uiState.config.doubleTapAction)
                             },
@@ -316,254 +324,278 @@ class MainActivity : ComponentActivity() {
                             onClearRecentSearches = viewModel::clearRecentSearches
                         )
 
-                    AnimatedVisibility(
-                        visible = uiState.showAppDrawer,
-                        enter = slideInVertically(
-                            initialOffsetY = { it / 2 },
-                            animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
-                        ) + fadeIn(),
-                        exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut()
-                    ) {
-                        AppDrawerSheet(
-                            uiState = uiState,
-                            onSearchQueryChange = viewModel::updateSearchQuery,
-                            onSelectCategory = viewModel::selectDrawerCategory,
-                            onLaunchApp = viewModel::launchApp,
-                            onLongPressApp = viewModel::showContextMenu,
-                            onDismiss = viewModel::dismissAllOverlays
-                        )
-                    }
-
-                    AnimatedVisibility(
-                        visible = uiState.showControlCenter,
-                        enter = slideInVertically(
-                            initialOffsetY = { -it / 3 },
-                            animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
-                        ) + fadeIn(),
-                        exit = slideOutVertically(targetOffsetY = { -it / 3 }) + fadeOut()
-                    ) {
-                        ControlCenterOverlay(
-                            uiState = uiState,
-                            onToggleTorch = viewModel::toggleTorch,
-                            onVolumeChange = viewModel::setMediaVolume,
-                            onBrightnessChange = viewModel::setWindowBrightness,
-                            onResetBrightness = viewModel::resetWindowBrightnessToSystem,
-                            onSelectFocusMode = viewModel::setFocusMode,
-                            onCycleFocusMode = viewModel::cycleFocusMode,
-                            onToggleMediaPlay = viewModel::toggleMediaPlay,
-                            onSkipNext = viewModel::skipTrack,
-                            onSkipPrevious = viewModel::previousTrack,
-                            onGlassIntensityChange = { intensity ->
-                                viewModel.updateConfig { it.copy(glassIntensity = intensity) }
-                            },
-                            onOpenCamera = viewModel::openCamera,
-                            onOpenSystemSettings = viewModel::openSystemSettings,
-                            onOpenDefaultLauncher = requestDefaultLauncher,
-                            onOpenStudio = { tab -> viewModel.openCustomizationStudio(tab) },
-                            onOpenLockScreen = viewModel::openLockScreen,
-                            onDismiss = viewModel::dismissAllOverlays
-                        )
-                    }
-
-                    AnimatedVisibility(
-                        visible = uiState.showSpotlight,
-                        enter = fadeIn() + slideInVertically(initialOffsetY = { -it / 5 }),
-                        exit = fadeOut() + slideOutVertically(targetOffsetY = { -it / 5 })
-                    ) {
-                        SpotlightSearchOverlay(
-                            uiState = uiState,
-                            mathResult = viewModel.evaluateQuickMath(uiState.searchQuery),
-                            onQueryChange = viewModel::updateSearchQuery,
-                            onLaunchApp = viewModel::launchApp,
-                            onLongPressApp = viewModel::showContextMenu,
-                            onOpenStudio = viewModel::openCustomizationStudio,
-                            onOpenAddWidget = { viewModel.openAddWidgetDialog(null) },
-                            onApplyThemePack = { pack ->
-                                viewModel.applyAestheticThemePack(pack)
-                                viewModel.dismissAllOverlays()
-                            },
-                            onOpenControlCenter = viewModel::openControlCenter,
-                            onToggleTorch = viewModel::toggleTorch,
-                            onOpenDefaultLauncher = requestDefaultLauncher,
-                            onOpenSystemSettings = viewModel::openSystemSettings,
-                            onWebSearch = viewModel::searchWeb,
-                            onMapsSearch = viewModel::searchMaps,
-                            onDialNumber = viewModel::dialNumber,
-                            onClearRecentSearches = viewModel::clearRecentSearches,
-                            onDismiss = viewModel::dismissAllOverlays
-                        )
-                    }
-
-                    AnimatedVisibility(
-                        visible = uiState.showCustomizationStudio,
-                        enter = slideInVertically(
-                            initialOffsetY = { it / 3 },
-                            animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
-                        ) + fadeIn(),
-                        exit = slideOutVertically(targetOffsetY = { it / 3 }) + fadeOut()
-                    ) {
-                        CustomizationStudioSheet(
-                            uiState = uiState,
-                            onSelectTab = viewModel::selectStudioTab,
-                            onApplyThemePack = viewModel::applyAestheticThemePack,
-                            onApplyPreset = viewModel::applyBlendPreset,
-                            onUpdateConfig = viewModel::updateConfig,
-                            onCustomWallpaperPicked = viewModel::onCustomWallpaperPicked,
-                            onCustomWidgetPhotoPicked = viewModel::onCustomWidgetPhotoPicked,
-                            onOpenAddWidget = { existing -> viewModel.openAddWidgetDialog(existing, 0) },
-                            onCreateNewWidgetPage = {
-                                viewModel.createNewHomePage(openAddWidgetAfter = true, currentTotalHomePages = totalHomePages)
-                            },
-                            onRemoveCustomWidget = viewModel::removeCustomWidget,
-                            onRemoveHostedWidget = { id ->
-                                runCatching { appWidgetHost.deleteAppWidgetId(id) }
-                                viewModel.removeHostedAppWidget(id)
-                            },
-                            onSetAlwaysOnOverlay = viewModel::setAlwaysOnOverlay,
-                            onOpenNotificationAccess = viewModel::openNotificationAccessSettings,
-                            onSyncSystemWallpaper = viewModel::syncCurrentWallpaperToSystem,
-                            onRebuildFolders = viewModel::rebuildHomeFolders,
-                            onUnhideApp = viewModel::toggleHideApp,
-                            onOpenLockScreen = viewModel::openLockScreen,
-                            onOpenDefaultLauncher = requestDefaultLauncher,
-                            onDismiss = viewModel::dismissAllOverlays
-                        )
-                    }
-
-                    AnimatedVisibility(
-                        visible = uiState.expandedFolder != null,
-                        enter = fadeIn() + scaleIn(initialScale = 0.92f),
-                        exit = fadeOut() + scaleOut(targetScale = 0.92f)
-                    ) {
-                        uiState.expandedFolder?.let { folder ->
-                            FolderOverlayDialog(
-                                folder = folder,
+                        AnimatedVisibility(
+                            visible = uiState.showControlCenter,
+                            enter = slideInVertically(
+                                initialOffsetY = { -it / 3 },
+                                animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
+                            ) + fadeIn(),
+                            exit = slideOutVertically(targetOffsetY = { -it / 3 }) + fadeOut()
+                        ) {
+                            ControlCenterOverlay(
                                 uiState = uiState,
+                                onToggleTorch = viewModel::toggleTorch,
+                                onVolumeChange = viewModel::setMediaVolume,
+                                onBrightnessChange = viewModel::setWindowBrightness,
+                                onResetBrightness = viewModel::resetWindowBrightnessToSystem,
+                                onSelectFocusMode = viewModel::setFocusMode,
+                                onCycleFocusMode = viewModel::cycleFocusMode,
+                                onToggleMediaPlay = viewModel::toggleMediaPlay,
+                                onSkipNext = viewModel::skipTrack,
+                                onSkipPrevious = viewModel::previousTrack,
+                                onGlassIntensityChange = { intensity ->
+                                    viewModel.updateConfig { it.copy(glassIntensity = intensity) }
+                                },
+                                onOpenCamera = viewModel::openCamera,
+                                onOpenSystemSettings = viewModel::openSystemSettings,
+                                onOpenDefaultLauncher = requestDefaultLauncher,
+                                onOpenStudio = { tab -> viewModel.openCustomizationStudio(tab) },
+                                onOpenLockScreen = viewModel::openLockScreen,
+                                onDismiss = viewModel::dismissAllOverlays
+                            )
+                        }
+
+                        AnimatedVisibility(
+                            visible = uiState.showSpotlight,
+                            enter = fadeIn() + slideInVertically(initialOffsetY = { -it / 5 }),
+                            exit = fadeOut() + slideOutVertically(targetOffsetY = { -it / 5 })
+                        ) {
+                            SpotlightSearchOverlay(
+                                uiState = uiState,
+                                mathResult = viewModel.evaluateQuickMath(uiState.searchQuery),
+                                onQueryChange = viewModel::updateSearchQuery,
                                 onLaunchApp = viewModel::launchApp,
                                 onLongPressApp = viewModel::showContextMenu,
-                                onRenameFolder = viewModel::renameFolder,
-                                onRemoveAppFromFolder = viewModel::removeAppFromFolder,
-                                onDismiss = viewModel::dismissFolder
+                                onOpenStudio = viewModel::openCustomizationStudio,
+                                onOpenAddWidget = { viewModel.openAddWidgetDialog(null) },
+                                onApplyThemePack = { pack ->
+                                    viewModel.applyAestheticThemePack(pack)
+                                    viewModel.dismissAllOverlays()
+                                },
+                                onOpenControlCenter = viewModel::openControlCenter,
+                                onToggleTorch = viewModel::toggleTorch,
+                                onOpenDefaultLauncher = requestDefaultLauncher,
+                                onOpenSystemSettings = viewModel::openSystemSettings,
+                                onWebSearch = viewModel::searchWeb,
+                                onMapsSearch = viewModel::searchMaps,
+                                onDialNumber = viewModel::dialNumber,
+                                onClearRecentSearches = viewModel::clearRecentSearches,
+                                onDismiss = viewModel::dismissAllOverlays
                             )
                         }
-                    }
 
-                    AnimatedVisibility(
-                        visible = uiState.showHomeCustomizeSheet,
-                        enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
-                        exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut()
-                    ) {
-                        HomeCustomizeSheet(
-                            config = uiState.config,
-                            onUpdateConfig = viewModel::updateConfig,
-                            onOpenFullStudio = {
-                                viewModel.dismissHomeCustomizeSheet()
-                                viewModel.openCustomizationStudio(StudioTab.ICONS_GRID)
-                            },
-                            onDismiss = viewModel::dismissHomeCustomizeSheet
-                        )
-                    }
-
-                    AnimatedVisibility(
-                        visible = uiState.showAddWidgetDialog,
-                        enter = fadeIn() + scaleIn(initialScale = 0.94f),
-                        exit = fadeOut() + scaleOut(targetScale = 0.94f)
-                    ) {
-                        AddCustomWidgetDialog(
-                            config = uiState.config,
-                            telemetry = uiState.telemetry,
-                            existingWidget = uiState.editingWidget,
-                            defaultPageIndex = uiState.pendingWidgetPageIndex,
-                            totalHomePages = totalHomePages,
-                            onPersistWidgetImage = viewModel::persistWidgetImage,
-                            onPickSystemWidget = launchSystemWidgetPicker,
-                            onSaveWidget = viewModel::saveCustomWidget,
-                            onDeleteWidget = viewModel::removeCustomWidget,
-                            onDismiss = viewModel::dismissAddWidgetDialog
-                        )
-                    }
-
-                    // iOS AssistiveTouch Floating Orb (accessible across Home, Drawer, Library)
-                    if (uiState.config.assistiveTouchEnabled &&
-                        !uiState.showLockScreen &&
-                        !uiState.showControlCenter &&
-                        !uiState.showCustomizationStudio &&
-                        !uiState.showHomeCustomizeSheet &&
-                        !uiState.showAddWidgetDialog
-                    ) {
-                        AssistiveTouchOrb(
-                            config = uiState.config,
-                            onOpenControlCenter = viewModel::openControlCenter,
-                            onGoHome = {
-                                viewModel.dismissAllOverlays()
-                                viewModel.setHomeEditMode(false)
-                            },
-                            onCreateWidgetPage = {
-                                viewModel.createNewHomePage(openAddWidgetAfter = true, currentTotalHomePages = totalHomePages)
-                            },
-                            onOpenSmartSearch = viewModel::openSpotlight,
-                            onOpenLockScreen = viewModel::openLockScreen,
-                            onOpenStudio = { viewModel.openCustomizationStudio(StudioTab.PRESETS) }
-                        )
-                    }
-
-                    AnimatedVisibility(
-                        visible = uiState.showLockScreen,
-                        enter = fadeIn(),
-                        exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut()
-                    ) {
-                        IosLockScreenOverlay(
-                            uiState = uiState,
-                            onUnlock = viewModel::unlockScreen,
-                            onToggleTorch = viewModel::toggleTorch,
-                            onOpenCamera = viewModel::openCamera
-                        )
-                    }
-
-                    uiState.contextMenuApp?.let { app ->
-                        AppContextMenuDialog(
-                            app = app,
-                            iconBitmap = uiState.appIcons[app.packageName],
-                            config = uiState.config,
-                            onTogglePinHome = { viewModel.togglePinToHome(app) },
-                            onToggleDock = { viewModel.toggleDockApp(app) },
-                            onRename = { viewModel.openRenameDialog(app) },
-                            onHide = { viewModel.toggleHideApp(app) },
-                            onAppInfo = { viewModel.openAppInfo(app) },
-                            onDismiss = viewModel::dismissContextMenu
-                        )
-                    }
-
-                    uiState.renameTargetApp?.let { app ->
-                        RenameAppDialog(
-                            app = app,
-                            onSave = { newLabel -> viewModel.renameApp(app, newLabel) },
-                            onDismiss = viewModel::dismissRenameDialog
-                        )
-                    }
-
-                    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-                    AnimatedVisibility(
-                        visible = uiState.statusBannerMessage != null,
-                        enter = fadeIn(),
-                        exit = fadeOut(),
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = statusTop + 56.dp)
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = Color(0xEE111827),
-                            tonalElevation = 6.dp
+                        AnimatedVisibility(
+                            visible = uiState.showCustomizationStudio,
+                            enter = slideInVertically(
+                                initialOffsetY = { it / 3 },
+                                animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
+                            ) + fadeIn(),
+                            exit = slideOutVertically(targetOffsetY = { it / 3 }) + fadeOut()
                         ) {
-                            Text(
-                                text = uiState.statusBannerMessage.orEmpty(),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                            CustomizationStudioSheet(
+                                uiState = uiState,
+                                onSelectTab = viewModel::selectStudioTab,
+                                onApplyThemePack = viewModel::applyAestheticThemePack,
+                                onApplyPreset = viewModel::applyBlendPreset,
+                                onUpdateConfig = viewModel::updateConfig,
+                                onCustomWallpaperPicked = viewModel::onCustomWallpaperPicked,
+                                onCustomWidgetPhotoPicked = viewModel::onCustomWidgetPhotoPicked,
+                                onOpenAddWidget = { existing -> viewModel.openAddWidgetDialog(existing, 0) },
+                                onCreateNewWidgetPage = {
+                                    viewModel.createNewHomePage(openAddWidgetAfter = true, currentTotalHomePages = totalHomePages)
+                                },
+                                onRemoveCustomWidget = viewModel::removeCustomWidget,
+                                onRemoveHostedWidget = { id ->
+                                    runCatching { appWidgetHost.deleteAppWidgetId(id) }
+                                    viewModel.removeHostedAppWidget(id)
+                                },
+                                onSetAlwaysOnOverlay = viewModel::setAlwaysOnOverlay,
+                                onOpenNotificationAccess = viewModel::openNotificationAccessSettings,
+                                onSyncSystemWallpaper = viewModel::syncCurrentWallpaperToSystem,
+                                onRebuildFolders = viewModel::rebuildHomeFolders,
+                                onScatterAllApps = viewModel::scatterAllAppsOnHome,
+                                onUnhideApp = viewModel::toggleHideApp,
+                                onOpenLockScreen = viewModel::openLockScreen,
+                                onOpenDefaultLauncher = requestDefaultLauncher,
+                                onDismiss = viewModel::dismissAllOverlays
                             )
                         }
-                    }
+
+                        AnimatedVisibility(
+                            visible = uiState.expandedFolder != null,
+                            enter = fadeIn() + scaleIn(initialScale = 0.92f),
+                            exit = fadeOut() + scaleOut(targetScale = 0.92f)
+                        ) {
+                            uiState.expandedFolder?.let { folder ->
+                                FolderOverlayDialog(
+                                    folder = folder,
+                                    uiState = uiState,
+                                    totalHomePages = totalHomePages,
+                                    onLaunchApp = viewModel::launchApp,
+                                    onLongPressApp = viewModel::showContextMenu,
+                                    onRenameFolder = viewModel::renameFolder,
+                                    onRemoveAppFromFolder = viewModel::removeAppFromFolder,
+                                    onSetFolderApps = viewModel::setFolderApps,
+                                    onToggleFolderSize = viewModel::toggleFolderSize,
+                                    onMoveFolder = viewModel::moveFolderPosition,
+                                    onDeleteFolder = viewModel::deleteFolder,
+                                    onDismiss = viewModel::dismissFolder
+                                )
+                            }
+                        }
+
+                        AnimatedVisibility(
+                            visible = uiState.showCreateFolderDialog,
+                            enter = fadeIn() + scaleIn(initialScale = 0.94f),
+                            exit = fadeOut() + scaleOut(targetScale = 0.94f)
+                        ) {
+                            CreateFolderDialog(
+                                uiState = uiState,
+                                totalHomePages = totalHomePages,
+                                initialSelectedPackages = listOfNotNull(pendingFolderSeedPkg),
+                                onCreateFolder = { name, packages, pageIndex, isLarge ->
+                                    pendingFolderSeedPkg = null
+                                    viewModel.createFolder(name, packages, pageIndex, isLarge)
+                                },
+                                onDismiss = {
+                                    pendingFolderSeedPkg = null
+                                    viewModel.dismissCreateFolderDialog()
+                                }
+                            )
+                        }
+
+                        AnimatedVisibility(
+                            visible = uiState.showHomeCustomizeSheet,
+                            enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
+                            exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut()
+                        ) {
+                            HomeCustomizeSheet(
+                                config = uiState.config,
+                                hasNotificationAccess = uiState.liveActivity.hasNotificationAccess,
+                                onUpdateConfig = viewModel::updateConfig,
+                                onOpenNotificationAccess = viewModel::openNotificationAccessSettings,
+                                onScatterAllApps = viewModel::scatterAllAppsOnHome,
+                                onOpenFullStudio = {
+                                    viewModel.dismissHomeCustomizeSheet()
+                                    viewModel.openCustomizationStudio(StudioTab.ICONS_GRID)
+                                },
+                                onDismiss = viewModel::dismissHomeCustomizeSheet
+                            )
+                        }
+
+                        AnimatedVisibility(
+                            visible = uiState.showAddWidgetDialog,
+                            enter = fadeIn() + scaleIn(initialScale = 0.94f),
+                            exit = fadeOut() + scaleOut(targetScale = 0.94f)
+                        ) {
+                            AddCustomWidgetDialog(
+                                config = uiState.config,
+                                telemetry = uiState.telemetry,
+                                existingWidget = uiState.editingWidget,
+                                defaultPageIndex = uiState.pendingWidgetPageIndex,
+                                totalHomePages = totalHomePages,
+                                onPersistWidgetImage = viewModel::persistWidgetImage,
+                                onPickSystemWidget = launchSystemWidgetPicker,
+                                onSaveWidget = viewModel::saveCustomWidget,
+                                onDeleteWidget = viewModel::removeCustomWidget,
+                                onDismiss = viewModel::dismissAddWidgetDialog
+                            )
+                        }
+
+                        // iOS AssistiveTouch Floating Orb (accessible across Home & App Library)
+                        if (uiState.config.assistiveTouchEnabled &&
+                            !uiState.showLockScreen &&
+                            !uiState.showControlCenter &&
+                            !uiState.showCustomizationStudio &&
+                            !uiState.showHomeCustomizeSheet &&
+                            !uiState.showAddWidgetDialog &&
+                            !uiState.showCreateFolderDialog
+                        ) {
+                            AssistiveTouchOrb(
+                                config = uiState.config,
+                                onOpenControlCenter = viewModel::openControlCenter,
+                                onGoHome = {
+                                    viewModel.dismissAllOverlays()
+                                    viewModel.setHomeEditMode(false)
+                                },
+                                onCreateWidgetPage = {
+                                    viewModel.createNewHomePage(openAddWidgetAfter = true, currentTotalHomePages = totalHomePages)
+                                },
+                                onOpenSmartSearch = viewModel::openSpotlight,
+                                onOpenLockScreen = viewModel::openLockScreen,
+                                onOpenStudio = { viewModel.openCustomizationStudio(StudioTab.PRESETS) }
+                            )
+                        }
+
+                        AnimatedVisibility(
+                            visible = uiState.showLockScreen,
+                            enter = fadeIn(),
+                            exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut()
+                        ) {
+                            IosLockScreenOverlay(
+                                uiState = uiState,
+                                onUnlock = viewModel::unlockScreen,
+                                onToggleTorch = viewModel::toggleTorch,
+                                onOpenCamera = viewModel::openCamera
+                            )
+                        }
+
+                        uiState.contextMenuApp?.let { app ->
+                            val containingFolder = uiState.config.homeFolders.find { app.packageName in it.packages }
+                            AppContextMenuDialog(
+                                app = app,
+                                iconBitmap = uiState.appIcons[app.packageName],
+                                config = uiState.config,
+                                folders = uiState.config.homeFolders,
+                                containingFolder = containingFolder,
+                                onTogglePinHome = { viewModel.togglePinToHome(app) },
+                                onToggleDock = { viewModel.toggleDockApp(app) },
+                                onAddToFolder = { folderId -> viewModel.addAppToFolder(folderId, app.packageName) },
+                                onCreateFolderWithApp = {
+                                    pendingFolderSeedPkg = app.packageName
+                                    viewModel.openCreateFolderDialog()
+                                },
+                                onRemoveFromFolder = { folderId ->
+                                    viewModel.removeAppFromFolder(folderId, app.packageName)
+                                    viewModel.dismissContextMenu()
+                                },
+                                onRename = { viewModel.openRenameDialog(app) },
+                                onHide = { viewModel.toggleHideApp(app) },
+                                onAppInfo = { viewModel.openAppInfo(app) },
+                                onDismiss = viewModel::dismissContextMenu
+                            )
+                        }
+
+                        uiState.renameTargetApp?.let { app ->
+                            RenameAppDialog(
+                                app = app,
+                                onSave = { newLabel -> viewModel.renameApp(app, newLabel) },
+                                onDismiss = viewModel::dismissRenameDialog
+                            )
+                        }
+
+                        val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                        AnimatedVisibility(
+                            visible = uiState.statusBannerMessage != null,
+                            enter = fadeIn(),
+                            exit = fadeOut(),
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = statusTop + 56.dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = Color(0xEE111827),
+                                tonalElevation = 6.dp
+                            ) {
+                                Text(
+                                    text = uiState.statusBannerMessage.orEmpty(),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }

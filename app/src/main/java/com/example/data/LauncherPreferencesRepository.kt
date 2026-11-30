@@ -2,6 +2,7 @@ package com.example.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -10,12 +11,13 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
+import androidx.datastore.preferences.preferencesDataStoreFile
 import com.example.model.AccentTheme
 import com.example.model.AestheticThemePack
 import com.example.model.CalendarWidgetStyle
 import com.example.model.ClockColorStyle
 import com.example.model.ClockStyle
+import com.example.model.ClockWidgetVariant
 import com.example.model.CuratedArtwork
 import com.example.model.CustomPhotoWidget
 import com.example.model.FocusMode
@@ -38,10 +40,23 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.net.URLDecoder
 import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
 
-private val Context.launcherDataStore: DataStore<Preferences> by preferencesDataStore(name = "aether_launcher_prefs")
+private val launcherDataStores = ConcurrentHashMap<String, DataStore<Preferences>>()
+
+private fun getLauncherDataStore(context: Context): DataStore<Preferences> {
+    val appContext = context.applicationContext ?: context
+    val file = appContext.preferencesDataStoreFile("aether_launcher_prefs")
+    val key = runCatching { file.canonicalPath }.getOrElse { file.absolutePath }
+    return launcherDataStores.getOrPut(key) {
+        PreferenceDataStoreFactory.create(produceFile = { file })
+    }
+}
 
 class LauncherPreferencesRepository(private val context: Context) {
+
+    private val dataStore: DataStore<Preferences>
+        get() = getLauncherDataStore(context)
 
     private object Keys {
         val THEME_PACK = stringPreferencesKey("theme_pack")
@@ -62,6 +77,8 @@ class LauncherPreferencesRepository(private val context: Context) {
         val ICON_CUSTOM_SIZE_DP = floatPreferencesKey("icon_custom_size_dp")
         val ICON_TINT_STRENGTH = floatPreferencesKey("icon_tint_strength")
         val SHOW_APP_LABELS = booleanPreferencesKey("show_app_labels")
+        val SHOW_NOTIFICATION_BADGES = booleanPreferencesKey("show_notification_badges")
+        val SHOW_HOME_SEARCH_BAR = booleanPreferencesKey("show_home_search_bar")
         val SHOW_DOCK = booleanPreferencesKey("show_dock")
         val DOCK_FLOATING_GLASS = booleanPreferencesKey("dock_floating_glass")
         val DOCK_ICON_COUNT = intPreferencesKey("dock_icon_count")
@@ -112,12 +129,12 @@ class LauncherPreferencesRepository(private val context: Context) {
         val ALWAYS_ON_OVERLAY_ENABLED = booleanPreferencesKey("always_on_overlay_enabled")
     }
 
-    val configFlow: Flow<LauncherConfig> = context.launcherDataStore.data.map { prefs ->
+    val configFlow: Flow<LauncherConfig> = dataStore.data.map { prefs ->
         decodeConfig(prefs)
     }
 
     suspend fun migrateToOrionFusionIfNeeded() {
-        context.launcherDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             val version = prefs[Keys.SCHEMA_VERSION] ?: 1
             if (version < 2) {
                 prefs[Keys.THEME_PACK] = AestheticThemePack.ORIGIN_IOS_FUSION.name
@@ -130,9 +147,42 @@ class LauncherPreferencesRepository(private val context: Context) {
                 prefs[Keys.ICON_SHAPE] = IconShapeStyle.SQUIRCLE.name
                 prefs[Keys.ICON_VISUAL_STYLE] = IconVisualStyle.RADIANT_GLASS.name
                 prefs[Keys.CLOCK_STYLE] = ClockStyle.BOLD_EXPRESSIVE.name
-                prefs[Keys.HOME_WIDGET_PRESET] = HomeWidgetPreset.ORIGIN_ATOMIC.name
                 prefs[Keys.ACCENT_THEME] = AccentTheme.AURORA_CYAN.name
-                prefs[Keys.SCHEMA_VERSION] = 2
+            }
+            if (version < 3) {
+                // Switch to movable Clock widget inside the 2D Home grid + essential-only folders
+                prefs[Keys.SHOW_HOME_CLOCK] = false
+                prefs[Keys.SHOW_AT_A_GLANCE_PILL] = false
+                prefs[Keys.HOME_WIDGET_PRESET] = HomeWidgetPreset.MINIMAL_CLOCK.name
+                prefs[Keys.SHOW_NOTIFICATION_BADGES] = true
+
+                val existingWidgets = decodeCustomWidgets(prefs[Keys.CUSTOM_WIDGETS_LIST])
+                if (existingWidgets.none { it.widgetType == HomeWidgetType.CLOCK }) {
+                    val defaultClock = CustomPhotoWidget(
+                        id = "default_movable_clock",
+                        widgetType = HomeWidgetType.CLOCK,
+                        surfaceStyle = WidgetSurfaceStyle.DARK_FROST,
+                        sizeSpan = WidgetSizeSpan.COMPACT_1X1,
+                        pageIndex = 0,
+                        orderIndex = 2,
+                        clockVariant = ClockWidgetVariant.STACKED_BOLD
+                    )
+                    prefs[Keys.CUSTOM_WIDGETS_LIST] = encodeCustomWidgets(listOf(defaultClock) + existingWidgets)
+                }
+
+                val oldAutoIds = setOf(
+                    "folder_google",
+                    "folder_comms",
+                    "folder_media",
+                    "folder_creativity",
+                    "folder_productivity",
+                    "folder_utilities"
+                )
+                val existingFolders = decodeHomeFolders(prefs[Keys.HOME_FOLDERS])
+                if (existingFolders.isNotEmpty() && existingFolders.all { it.id in oldAutoIds }) {
+                    prefs[Keys.HOME_FOLDERS] = ""
+                }
+                prefs[Keys.SCHEMA_VERSION] = 3
             }
         }
     }
@@ -163,12 +213,14 @@ class LauncherPreferencesRepository(private val context: Context) {
             iconCustomSizeDp = (prefs[Keys.ICON_CUSTOM_SIZE_DP] ?: iconSizeOpt.sizeDp.toFloat()).coerceIn(44f, 72f),
             iconTintStrength = (prefs[Keys.ICON_TINT_STRENGTH] ?: 0.72f).coerceIn(0.15f, 1f),
             showAppLabels = prefs[Keys.SHOW_APP_LABELS] ?: true,
+            showNotificationBadges = prefs[Keys.SHOW_NOTIFICATION_BADGES] ?: true,
+            showHomeSearchBar = prefs[Keys.SHOW_HOME_SEARCH_BAR] ?: false,
             showDock = prefs[Keys.SHOW_DOCK] ?: true,
             dockFloatingGlass = prefs[Keys.DOCK_FLOATING_GLASS] ?: true,
             dockIconCount = (prefs[Keys.DOCK_ICON_COUNT] ?: 4).coerceIn(3, 5),
             showDockLibraryTile = prefs[Keys.SHOW_DOCK_LIBRARY_TILE] ?: true,
-            showHomeClock = prefs[Keys.SHOW_HOME_CLOCK] ?: true,
-            showAtAGlancePill = prefs[Keys.SHOW_AT_A_GLANCE_PILL] ?: true,
+            showHomeClock = prefs[Keys.SHOW_HOME_CLOCK] ?: false,
+            showAtAGlancePill = prefs[Keys.SHOW_AT_A_GLANCE_PILL] ?: false,
             homeClockSizeSp = (prefs[Keys.HOME_CLOCK_SIZE_SP] ?: 64f).coerceIn(36f, 86f),
             clockStyle = prefs[Keys.CLOCK_STYLE].toEnum(ClockStyle.BOLD_EXPRESSIVE),
             clockColorStyle = prefs[Keys.CLOCK_COLOR_STYLE].toEnum(ClockColorStyle.GRADIENT_ACCENT),
@@ -177,7 +229,7 @@ class LauncherPreferencesRepository(private val context: Context) {
             alwaysOnOverlayEnabled = prefs[Keys.ALWAYS_ON_OVERLAY_ENABLED] ?: false,
             jiggleOnEdit = prefs[Keys.JIGGLE_ON_EDIT] ?: true,
             showHomeWidgets = prefs[Keys.SHOW_HOME_WIDGETS] ?: true,
-            homeWidgetPreset = prefs[Keys.HOME_WIDGET_PRESET].toEnum(HomeWidgetPreset.ORIGIN_ATOMIC),
+            homeWidgetPreset = prefs[Keys.HOME_WIDGET_PRESET].toEnum(HomeWidgetPreset.MINIMAL_CLOCK),
             photoWidgetFrameStyle = prefs[Keys.PHOTO_WIDGET_FRAME].toEnum(PhotoWidgetFrameStyle.FROSTED_CARD),
             calendarWidgetStyle = prefs[Keys.CALENDAR_WIDGET_STYLE].toEnum(CalendarWidgetStyle.LIQUID_GLASS),
             selectedArtwork = prefs[Keys.SELECTED_ARTWORK].toEnum(CuratedArtwork.OPHELIA),
@@ -209,7 +261,7 @@ class LauncherPreferencesRepository(private val context: Context) {
     }
 
     suspend fun updateConfig(transform: (LauncherConfig) -> LauncherConfig) {
-        context.launcherDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             val current = decodeConfig(prefs)
             val updated = transform(current)
             prefs[Keys.THEME_PACK] = updated.activeThemePack.name
@@ -235,6 +287,8 @@ class LauncherPreferencesRepository(private val context: Context) {
             prefs[Keys.ICON_CUSTOM_SIZE_DP] = updated.iconCustomSizeDp.coerceIn(44f, 72f)
             prefs[Keys.ICON_TINT_STRENGTH] = updated.iconTintStrength.coerceIn(0.15f, 1f)
             prefs[Keys.SHOW_APP_LABELS] = updated.showAppLabels
+            prefs[Keys.SHOW_NOTIFICATION_BADGES] = updated.showNotificationBadges
+            prefs[Keys.SHOW_HOME_SEARCH_BAR] = updated.showHomeSearchBar
             prefs[Keys.SHOW_DOCK] = updated.showDock
             prefs[Keys.DOCK_FLOATING_GLASS] = updated.dockFloatingGlass
             prefs[Keys.DOCK_ICON_COUNT] = updated.dockIconCount.coerceIn(3, 5)
@@ -289,7 +343,7 @@ class LauncherPreferencesRepository(private val context: Context) {
             prefs[Keys.APP_LAUNCH_COUNTS] = encodeIntMap(updated.appLaunchCounts)
             prefs[Keys.RECENT_SEARCHES] = encodeOrderedList(updated.recentSearches)
             prefs[Keys.QUICK_NOTE] = updated.quickNote
-            prefs[Keys.SCHEMA_VERSION] = 2
+            prefs[Keys.SCHEMA_VERSION] = 3
         }
     }
 
@@ -343,7 +397,9 @@ class LauncherPreferencesRepository(private val context: Context) {
                 w.surfaceStyle.name,
                 URLEncoder.encode(w.customTitle, "UTF-8"),
                 URLEncoder.encode(w.customSubtitle, "UTF-8"),
-                w.accentHex?.toString() ?: ""
+                w.accentHex?.toString() ?: "",
+                w.orderIndex.toString(),
+                w.clockVariant.name
             ).joinToString("|")
         }
 
@@ -372,7 +428,9 @@ class LauncherPreferencesRepository(private val context: Context) {
                     surfaceStyle = parts.getOrNull(8).toEnum(fallbackSurface),
                     customTitle = parts.getOrNull(9)?.let { URLDecoder.decode(it, "UTF-8") }.orEmpty(),
                     customSubtitle = parts.getOrNull(10)?.let { URLDecoder.decode(it, "UTF-8") }.orEmpty(),
-                    accentHex = parts.getOrNull(11)?.toLongOrNull()
+                    accentHex = parts.getOrNull(11)?.toLongOrNull(),
+                    orderIndex = parts.getOrNull(12)?.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                    clockVariant = parts.getOrNull(13).toEnum(ClockWidgetVariant.STACKED_BOLD)
                 )
             }.getOrNull()
         }
@@ -385,7 +443,8 @@ class LauncherPreferencesRepository(private val context: Context) {
                 URLEncoder.encode(w.providerPackage, "UTF-8"),
                 URLEncoder.encode(w.label, "UTF-8"),
                 w.sizeSpan.name,
-                w.pageIndex.toString()
+                w.pageIndex.toString(),
+                w.orderIndex.toString()
             ).joinToString("|")
         }
 
@@ -401,7 +460,8 @@ class LauncherPreferencesRepository(private val context: Context) {
                     providerPackage = URLDecoder.decode(parts[1], "UTF-8"),
                     label = URLDecoder.decode(parts[2], "UTF-8"),
                     sizeSpan = parts[3].toEnum(WidgetSizeSpan.WIDE_2X1),
-                    pageIndex = parts[4].toIntOrNull()?.coerceAtLeast(0) ?: 0
+                    pageIndex = parts[4].toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                    orderIndex = parts.getOrNull(5)?.toIntOrNull()?.coerceAtLeast(0) ?: 0
                 )
             }.getOrNull()
         }
@@ -410,13 +470,20 @@ class LauncherPreferencesRepository(private val context: Context) {
     private fun encodeHomeFolders(folders: List<HomeFolder>): String =
         folders.joinToString("\n") { f ->
             val pkgs = f.packages.joinToString(",") { URLEncoder.encode(it, "UTF-8") }
-            "${URLEncoder.encode(f.id, "UTF-8")}|${URLEncoder.encode(f.name, "UTF-8")}|$pkgs"
+            listOf(
+                URLEncoder.encode(f.id, "UTF-8"),
+                URLEncoder.encode(f.name, "UTF-8"),
+                pkgs,
+                f.isLarge2x2.toString(),
+                f.pageIndex.toString(),
+                f.orderIndex.toString()
+            ).joinToString("|")
         }
 
     private fun decodeHomeFolders(raw: String?): List<HomeFolder> {
         if (raw.isNullOrBlank()) return emptyList()
         return raw.split("\n").mapNotNull { line ->
-            val parts = line.split("|", limit = 3)
+            val parts = line.split("|")
             if (parts.size < 3) return@mapNotNull null
             runCatching {
                 val pkgs = parts[2].split(",").filter { it.isNotBlank() }.mapNotNull {
@@ -425,7 +492,10 @@ class LauncherPreferencesRepository(private val context: Context) {
                 HomeFolder(
                     id = URLDecoder.decode(parts[0], "UTF-8"),
                     name = URLDecoder.decode(parts[1], "UTF-8"),
-                    packages = pkgs
+                    packages = pkgs,
+                    isLarge2x2 = parts.getOrNull(3)?.toBooleanStrictOrNull() ?: false,
+                    pageIndex = parts.getOrNull(4)?.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                    orderIndex = parts.getOrNull(5)?.toIntOrNull()?.coerceAtLeast(0) ?: 0
                 )
             }.getOrNull()
         }

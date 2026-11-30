@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.SystemActivityMonitor
 import com.example.viewmodel.LauncherViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -48,7 +49,7 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `overlay navigation states switch mutually exclusively`() {
+  fun `overlay navigation routes app library without opening drawer`() {
     val app = ApplicationProvider.getApplicationContext<Application>()
     val vm = LauncherViewModel(app)
 
@@ -57,8 +58,9 @@ class ExampleRobolectricTest {
     assertFalse(vm.uiState.value.showAppDrawer)
 
     vm.openAppDrawer()
-    assertTrue(vm.uiState.value.showAppDrawer)
+    assertFalse(vm.uiState.value.showAppDrawer)
     assertFalse(vm.uiState.value.showControlCenter)
+    assertEquals(999, vm.uiState.value.requestedHomeSubPage)
 
     vm.openSpotlight()
     assertTrue(vm.uiState.value.showSpotlight)
@@ -113,7 +115,7 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `add widget dialog opens and dismisses cleanly`() {
+  fun `add widget dialog and create folder dialog toggle cleanly`() {
     val app = ApplicationProvider.getApplicationContext<Application>()
     val vm = LauncherViewModel(app)
 
@@ -122,5 +124,99 @@ class ExampleRobolectricTest {
     assertTrue(vm.uiState.value.showAddWidgetDialog)
     vm.dismissAddWidgetDialog()
     assertFalse(vm.uiState.value.showAddWidgetDialog)
+
+    assertFalse(vm.uiState.value.showCreateFolderDialog)
+    vm.openCreateFolderDialog()
+    assertTrue(vm.uiState.value.showCreateFolderDialog)
+    vm.dismissCreateFolderDialog()
+    assertFalse(vm.uiState.value.showCreateFolderDialog)
+  }
+
+  @Test
+  @Suppress("DEPRECATION")
+  fun `notification counts aggregate valid notifications and ignore summaries`() {
+    val app = ApplicationProvider.getApplicationContext<Application>()
+    val user = android.os.Process.myUserHandle()
+    val whatsappNotif = android.app.Notification.Builder(app, "msg")
+      .setContentTitle("Alex")
+      .setContentText("Hey")
+      .setNumber(3)
+      .build()
+    val summaryNotif = android.app.Notification.Builder(app, "msg")
+      .setContentTitle("Summary")
+      .setGroupSummary(true)
+      .build()
+    val gmailNotif = android.app.Notification.Builder(app, "mail")
+      .setContentTitle("Inbox")
+      .setNumber(5)
+      .build()
+
+    val sbns = arrayOf(
+      android.service.notification.StatusBarNotification(
+        "com.whatsapp", "com.whatsapp", 1, null, 1001, 0, 0,
+        whatsappNotif, user, 1000L
+      ),
+      android.service.notification.StatusBarNotification(
+        "com.whatsapp", "com.whatsapp", 2, null, 1001, 0, 0,
+        summaryNotif, user, 1001L
+      ),
+      android.service.notification.StatusBarNotification(
+        "com.google.android.gm", "com.google.android.gm", 3, null, 1002, 0, 0,
+        gmailNotif, user, 1002L
+      )
+    )
+
+    SystemActivityMonitor.updateFromNotifications(sbns)
+    SystemActivityMonitor.pollDeviceAudioAndCallState(app)
+
+    assertEquals(3, SystemActivityMonitor.activity.value.notificationCounts["com.whatsapp"])
+    assertEquals(5, SystemActivityMonitor.activity.value.notificationCounts["com.google.android.gm"])
+
+    SystemActivityMonitor.updateFromNotifications(emptyArray())
+    SystemActivityMonitor.pollDeviceAudioAndCallState(app)
+    assertTrue(SystemActivityMonitor.activity.value.notificationCounts.isEmpty())
+  }
+
+  private fun awaitCondition(timeoutMs: Long = 3000L, predicate: () -> Boolean) {
+    val deadline = System.currentTimeMillis() + timeoutMs
+    while (System.currentTimeMillis() < deadline) {
+      org.robolectric.shadows.ShadowLooper.idleMainLooper()
+      if (predicate()) return
+      Thread.sleep(25)
+    }
+    org.robolectric.shadows.ShadowLooper.idleMainLooper()
+  }
+
+  @Test
+  fun `createFolder toggleFolderSize and scatterAllAppsOnHome update launcher state`() {
+    val app = ApplicationProvider.getApplicationContext<Application>()
+    val vm = LauncherViewModel(app)
+
+    awaitCondition { vm.uiState.value.config.customWidgets.isNotEmpty() || !vm.uiState.value.isLoadingApps }
+
+    vm.createFolder(
+      name = "Socials",
+      packages = listOf("com.whatsapp", "com.instagram.android"),
+      isLarge2x2 = false
+    )
+    awaitCondition { vm.uiState.value.config.homeFolders.any { it.name == "Socials" } }
+
+    val created = vm.uiState.value.config.homeFolders.firstOrNull { it.name == "Socials" }
+    assertTrue(created != null)
+    assertFalse(created!!.isLarge2x2)
+
+    vm.toggleFolderSize(created.id)
+    awaitCondition { vm.uiState.value.config.homeFolders.firstOrNull { it.id == created.id }?.isLarge2x2 == true }
+
+    val resized = vm.uiState.value.config.homeFolders.first { it.id == created.id }
+    assertTrue(resized.isLarge2x2)
+
+    vm.scatterAllAppsOnHome()
+    awaitCondition {
+      vm.uiState.value.config.homeFolders.isEmpty() && !vm.uiState.value.config.autoGroupHomeFolders
+    }
+
+    assertTrue(vm.uiState.value.config.homeFolders.isEmpty())
+    assertFalse(vm.uiState.value.config.autoGroupHomeFolders)
   }
 }

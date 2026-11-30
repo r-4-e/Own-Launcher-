@@ -69,10 +69,29 @@ enum class WidgetSurfaceStyle(val title: String) {
     CAPSULE_PILL("Expressive Pill")
 }
 
-enum class WidgetSizeSpan(val title: String) {
-    COMPACT_1X1("Square"),
-    WIDE_2X1("Wide Banner"),
-    FEATURED_2X2("Large Frame")
+enum class ClockWidgetVariant(val title: String) {
+    STACKED_BOLD("Stacked 23/14"),
+    ANALOG_DIAL("Analog Dial"),
+    DIGITAL_GLASS("Digital Clean"),
+    EDITORIAL_SERIF("Editorial")
+}
+
+enum class WidgetSizeSpan(val title: String, val spanCols: Int, val spanRows: Int) {
+    MINI_1X1("1×1 Tile", 1, 1),
+    PILL_2X1("2×1 Pill", 2, 1),
+    COMPACT_1X1("2×2 Square", 2, 2),
+    WIDE_4X1("4×1 Strip", 4, 1),
+    WIDE_2X1("4×2 Banner", 4, 2),
+    FEATURED_2X2("4×3 Feature", 4, 3);
+
+    fun resolvedCols(gridColumns: Int): Int {
+        val maxCols = gridColumns.coerceIn(4, 5)
+        return when (this) {
+            MINI_1X1 -> 1
+            PILL_2X1, COMPACT_1X1 -> 2.coerceAtMost(maxCols)
+            WIDE_4X1, WIDE_2X1, FEATURED_2X2 -> maxCols
+        }
+    }
 }
 
 data class CustomPhotoWidget(
@@ -87,7 +106,9 @@ data class CustomPhotoWidget(
     val customTitle: String = "",
     val customSubtitle: String = "",
     val accentHex: Long? = null,
-    val pageIndex: Int = 0
+    val pageIndex: Int = 0,
+    val orderIndex: Int = 0,
+    val clockVariant: ClockWidgetVariant = ClockWidgetVariant.STACKED_BOLD
 )
 
 data class HostedAppWidget(
@@ -95,13 +116,17 @@ data class HostedAppWidget(
     val providerPackage: String = "",
     val label: String = "System Widget",
     val sizeSpan: WidgetSizeSpan = WidgetSizeSpan.WIDE_2X1,
-    val pageIndex: Int = 0
+    val pageIndex: Int = 0,
+    val orderIndex: Int = 0
 )
 
 data class HomeFolder(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
-    val packages: List<String> = emptyList()
+    val packages: List<String> = emptyList(),
+    val isLarge2x2: Boolean = false,
+    val pageIndex: Int = 0,
+    val orderIndex: Int = 0
 )
 
 enum class GlassTintEffect(val title: String) {
@@ -189,7 +214,7 @@ enum class FocusMode(val title: String, val tagline: String) {
 enum class GestureAction(val title: String) {
     CONTROL_CENTER("Control Center"),
     SPOTLIGHT_SEARCH("Spotlight Search"),
-    APP_DRAWER("App Drawer"),
+    APP_DRAWER("App Library"),
     LOCK_SCREEN("Lock Screen"),
     TOGGLE_FOCUS("Cycle Focus Mode"),
     CUSTOMIZATION_STUDIO("System Studio")
@@ -239,7 +264,8 @@ data class LiveSystemActivity(
     val musicArtist: String = "",
     val musicSourcePackage: String? = null,
     val hasNotificationAccess: Boolean = false,
-    val hasOverlayPermission: Boolean = false
+    val hasOverlayPermission: Boolean = false,
+    val notificationCounts: Map<String, Int> = emptyMap()
 )
 
 data class LauncherConfig(
@@ -266,12 +292,14 @@ data class LauncherConfig(
     val iconCustomSizeDp: Float = 56f,
     val iconTintStrength: Float = 0.72f,
     val showAppLabels: Boolean = true,
+    val showNotificationBadges: Boolean = true,
+    val showHomeSearchBar: Boolean = false,
     val showDock: Boolean = true,
     val dockFloatingGlass: Boolean = true,
     val dockIconCount: Int = 4,
     val showDockLibraryTile: Boolean = true,
-    val showHomeClock: Boolean = true,
-    val showAtAGlancePill: Boolean = true,
+    val showHomeClock: Boolean = false,
+    val showAtAGlancePill: Boolean = false,
     val homeClockSizeSp: Float = 64f,
     val clockStyle: ClockStyle = ClockStyle.BOLD_EXPRESSIVE,
     val clockColorStyle: ClockColorStyle = ClockColorStyle.GRADIENT_ACCENT,
@@ -280,7 +308,7 @@ data class LauncherConfig(
     val alwaysOnOverlayEnabled: Boolean = false,
     val jiggleOnEdit: Boolean = true,
     val showHomeWidgets: Boolean = true,
-    val homeWidgetPreset: HomeWidgetPreset = HomeWidgetPreset.ORIGIN_ATOMIC,
+    val homeWidgetPreset: HomeWidgetPreset = HomeWidgetPreset.MINIMAL_CLOCK,
     val photoWidgetFrameStyle: PhotoWidgetFrameStyle = PhotoWidgetFrameStyle.FROSTED_CARD,
     val calendarWidgetStyle: CalendarWidgetStyle = CalendarWidgetStyle.LIQUID_GLASS,
     val selectedArtwork: CuratedArtwork = CuratedArtwork.OPHELIA,
@@ -343,6 +371,7 @@ data class LauncherUiState(
     val showCustomizationStudio: Boolean = false,
     val showHomeCustomizeSheet: Boolean = false,
     val showAddWidgetDialog: Boolean = false,
+    val showCreateFolderDialog: Boolean = false,
     val editingWidget: CustomPhotoWidget? = null,
     val pendingWidgetPageIndex: Int = 0,
     val transientBlankPageIndex: Int? = null,
@@ -354,6 +383,7 @@ data class LauncherUiState(
     val contextMenuApp: AppEntry? = null,
     val renameTargetApp: AppEntry? = null,
     val isHomeEditMode: Boolean = false,
+    val selectedEditItemKey: String? = null,
     val isDefaultLauncher: Boolean = false,
     val defaultLauncherPromptDismissed: Boolean = false,
     val statusBannerMessage: String? = null

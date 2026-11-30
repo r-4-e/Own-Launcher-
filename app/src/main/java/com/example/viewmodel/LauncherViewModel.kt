@@ -25,6 +25,7 @@ import com.example.model.GlassTintEffect
 import com.example.model.HomeFolder
 import com.example.model.HomeLayoutPacker
 import com.example.model.HomeWidgetPreset
+import com.example.model.HomeWidgetType
 import com.example.model.HostedAppWidget
 import com.example.model.IconShapeStyle
 import com.example.model.IconSizeOption
@@ -174,7 +175,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val remaining = candidates.toMutableList()
         val folders = mutableListOf<HomeFolder>()
 
-        fun takeFolder(id: String, name: String, minCount: Int = 2, predicate: (AppEntry) -> Boolean) {
+        fun takeFolder(
+            id: String,
+            name: String,
+            orderIndex: Int,
+            minCount: Int = 2,
+            predicate: (AppEntry) -> Boolean
+        ) {
             val matched = remaining.filter(predicate)
             if (matched.size >= minCount) {
                 remaining.removeAll(matched.toSet())
@@ -182,43 +189,45 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     HomeFolder(
                         id = id,
                         name = name,
-                        packages = matched.map { it.packageName }
+                        packages = matched.map { it.packageName },
+                        isLarge2x2 = false,
+                        pageIndex = 0,
+                        orderIndex = orderIndex
                     )
                 )
             }
         }
 
-        // 1. Google Folder
-        takeFolder(id = "folder_google", name = "Google") { app ->
+        // 1. Essential Google Suite (leave high-frequency standalone icons like Gmail/YouTube/Photos/Chrome scattered on Home)
+        takeFolder(id = "folder_google", name = "Google", orderIndex = 6) { app ->
             val pkg = app.packageName.lowercase()
             val lbl = app.label.lowercase()
-            pkg.startsWith("com.google.") ||
-                pkg.contains("vending") ||
-                lbl.startsWith("google") ||
-                lbl in setOf("chrome", "gmail", "maps", "drive", "youtube", "photos", "meet", "play store", "files", "keep", "docs", "sheets", "slides")
+            val excludedStandalone = lbl in setOf("gmail", "youtube", "photos", "chrome") ||
+                "youtube" in pkg || "gm" == pkg.substringAfterLast('.')
+            !excludedStandalone && (
+                pkg.contains("googlequicksearchbox") ||
+                    pkg.contains("vending") ||
+                    pkg.contains("apps.maps") ||
+                    pkg.contains("apps.docs") ||
+                    pkg.contains("apps.tachyon") ||
+                    lbl in setOf("google", "maps", "drive", "play store", "keep", "docs", "sheets", "slides", "meet")
+                )
         }
 
-        // 2. Communications Folder
-        takeFolder(id = "folder_comms", name = "Communications") { app ->
+        // 2. Daily Use Essentials (Clock, Calculator, Calendar, Recorder, Files, Notes)
+        takeFolder(id = "folder_daily", name = "Daily Use", orderIndex = 10) { app ->
             val pkg = app.packageName.lowercase()
             val lbl = app.label.lowercase()
-            app.category == AppCategory.SOCIAL ||
-                listOf("phone", "dialer", "message", "sms", "mms", "whatsapp", "telegram", "signal", "discord", "slack", "mail", "contact", "chat", "meet", "zoom", "teams")
-                    .any { it in pkg || it in lbl }
+            listOf("clock", "deskclock", "alarm", "calculator", "calendar", "recorder", "soundrecorder", "compass", "files", "notes")
+                .any { it in pkg || it in lbl }
         }
 
-        // 3. Media Folder
-        takeFolder(id = "folder_media", name = "Media") { it.category == AppCategory.MEDIA }
-
-        // 4. Creativity Folder
-        takeFolder(id = "folder_creativity", name = "Creativity") { it.category == AppCategory.CREATIVITY }
-
-        // 5. Productivity Folder
-        takeFolder(id = "folder_productivity", name = "Productivity") { it.category == AppCategory.PRODUCTIVITY }
-
-        // 6. Utilities Folder (keep a few standalone icons on Home, group if >= 3)
-        takeFolder(id = "folder_utilities", name = "Utilities", minCount = 3) {
-            it.category == AppCategory.UTILITIES || it.category == AppCategory.SYSTEM
+        // 3. Games Folder (only created when 2+ games are installed)
+        takeFolder(id = "folder_games", name = "Games", orderIndex = 14) { app ->
+            val pkg = app.packageName.lowercase()
+            val lbl = app.label.lowercase()
+            listOf("game", "roblox", "minecraft", "pubg", "chess", "puzzle", "clash", "brawl", "candy", "arcade")
+                .any { it in pkg || it in lbl }
         }
 
         return folders
@@ -226,8 +235,209 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun rebuildHomeFolders() {
         val apps = _uiState.value.allApps
-        syncHomeAppsAndFolders(apps, forceRebuildFolders = true)
-        showBanner("iOS Home folders organized")
+        viewModelScope.launch {
+            prefsRepo.updateConfig { it.copy(autoGroupHomeFolders = true) }
+            syncHomeAppsAndFolders(apps, forceRebuildFolders = true)
+            showBanner("Essential folders created; remaining apps scattered on Home")
+        }
+    }
+
+    fun scatterAllAppsOnHome() {
+        val apps = _uiState.value.allApps
+        viewModelScope.launch {
+            prefsRepo.updateConfig { cfg ->
+                val dockSet = cfg.dockPackages.toSet()
+                val visiblePkgs = apps
+                    .filter { it.packageName !in cfg.hiddenPackages && it.packageName !in dockSet }
+                    .map { it.packageName }
+                cfg.copy(
+                    autoGroupHomeFolders = false,
+                    homeFolders = emptyList(),
+                    pinnedHomePackages = visiblePkgs
+                )
+            }
+            _uiState.update { it.copy(expandedFolder = null) }
+            showBanner("All apps scattered across Home pages")
+        }
+    }
+
+    fun openCreateFolderDialog() {
+        _uiState.update {
+            it.copy(
+                showCreateFolderDialog = true,
+                contextMenuApp = null,
+                showControlCenter = false,
+                showSpotlight = false
+            )
+        }
+    }
+
+    fun dismissCreateFolderDialog() {
+        _uiState.update { it.copy(showCreateFolderDialog = false) }
+    }
+
+    fun createFolder(
+        name: String,
+        packages: List<String>,
+        pageIndex: Int = 0,
+        isLarge2x2: Boolean = false
+    ) {
+        val cleanName = name.trim().ifBlank { "Folder" }
+        val cleanPkgs = packages.distinct()
+        if (cleanPkgs.isEmpty()) return
+        val pkgSet = cleanPkgs.toSet()
+        viewModelScope.launch {
+            prefsRepo.updateConfig { cfg ->
+                val updatedExisting = cfg.homeFolders.mapNotNull { folder ->
+                    val next = folder.packages.filterNot { it in pkgSet }
+                    if (next.isEmpty()) null else folder.copy(packages = next)
+                }
+                val newFolder = HomeFolder(
+                    name = cleanName,
+                    packages = cleanPkgs,
+                    isLarge2x2 = isLarge2x2,
+                    pageIndex = pageIndex.coerceAtLeast(0),
+                    orderIndex = (cfg.pinnedHomePackages.size.coerceAtMost(8))
+                )
+                cfg.copy(
+                    homeFolders = updatedExisting + newFolder,
+                    pinnedHomePackages = cfg.pinnedHomePackages.filterNot { it in pkgSet }
+                )
+            }
+            _uiState.update { it.copy(showCreateFolderDialog = false) }
+            showBanner("Created \"$cleanName\" folder")
+        }
+    }
+
+    fun addAppToFolder(folderId: String, packageName: String) {
+        viewModelScope.launch {
+            var targetName = ""
+            prefsRepo.updateConfig { cfg ->
+                val updatedFolders = cfg.homeFolders.mapNotNull { folder ->
+                    when {
+                        folder.id == folderId -> {
+                            targetName = folder.name
+                            val next = if (packageName in folder.packages) folder.packages else folder.packages + packageName
+                            folder.copy(packages = next)
+                        }
+                        packageName in folder.packages -> {
+                            val next = folder.packages - packageName
+                            if (next.isEmpty()) null else folder.copy(packages = next)
+                        }
+                        else -> folder
+                    }
+                }
+                cfg.copy(
+                    homeFolders = updatedFolders,
+                    pinnedHomePackages = cfg.pinnedHomePackages - packageName
+                )
+            }
+            _uiState.update { state ->
+                val active = state.expandedFolder
+                val nextActive = if (active?.id == folderId && packageName !in active.packages) {
+                    active.copy(packages = active.packages + packageName)
+                } else active
+                state.copy(contextMenuApp = null, expandedFolder = nextActive)
+            }
+            if (targetName.isNotBlank()) showBanner("Added to $targetName")
+        }
+    }
+
+    fun setFolderApps(folderId: String, packages: List<String>) {
+        val cleanPkgs = packages.distinct()
+        val pkgSet = cleanPkgs.toSet()
+        viewModelScope.launch {
+            var updatedExpanded: HomeFolder? = null
+            prefsRepo.updateConfig { cfg ->
+                val targetOld = cfg.homeFolders.find { it.id == folderId }
+                val removedFromTarget = targetOld?.packages.orEmpty().filterNot { it in pkgSet }
+                val updatedFolders = cfg.homeFolders.mapNotNull { folder ->
+                    if (folder.id == folderId) {
+                        if (cleanPkgs.isEmpty()) null
+                        else folder.copy(packages = cleanPkgs).also { updatedExpanded = it }
+                    } else {
+                        val filtered = folder.packages.filterNot { it in pkgSet }
+                        if (filtered.isEmpty()) null else folder.copy(packages = filtered)
+                    }
+                }
+                val nextPinned = (cfg.pinnedHomePackages.filterNot { it in pkgSet } + removedFromTarget).distinct()
+                cfg.copy(homeFolders = updatedFolders, pinnedHomePackages = nextPinned)
+            }
+            _uiState.update { state ->
+                if (state.expandedFolder?.id == folderId) {
+                    state.copy(expandedFolder = updatedExpanded)
+                } else state
+            }
+        }
+    }
+
+    fun toggleFolderSize(folderId: String) {
+        viewModelScope.launch {
+            var updatedExpanded: HomeFolder? = null
+            prefsRepo.updateConfig { cfg ->
+                val updated = cfg.homeFolders.map { folder ->
+                    if (folder.id == folderId) {
+                        folder.copy(isLarge2x2 = !folder.isLarge2x2).also { updatedExpanded = it }
+                    } else folder
+                }
+                cfg.copy(homeFolders = updated)
+            }
+            _uiState.update { state ->
+                if (state.expandedFolder?.id == folderId) state.copy(expandedFolder = updatedExpanded) else state
+            }
+        }
+    }
+
+    fun moveFolderPosition(folderId: String, deltaOrder: Int, targetPage: Int? = null) {
+        viewModelScope.launch {
+            var updatedExpanded: HomeFolder? = null
+            prefsRepo.updateConfig { cfg ->
+                val updated = cfg.homeFolders.map { folder ->
+                    if (folder.id == folderId) {
+                        folder.copy(
+                            orderIndex = (folder.orderIndex + deltaOrder).coerceIn(0, 40),
+                            pageIndex = (targetPage ?: folder.pageIndex).coerceAtLeast(0)
+                        ).also { updatedExpanded = it }
+                    } else folder
+                }
+                val (cW, cH, cF) = HomeLayoutPacker.compactEmptyPagesForAll(
+                    cfg.customWidgets,
+                    cfg.hostedAppWidgets,
+                    updated,
+                    protectedPages = lastKnownAppPages + (targetPage ?: 0)
+                )
+                cfg.copy(customWidgets = cW, hostedAppWidgets = cH, homeFolders = cF)
+            }
+            _uiState.update { state ->
+                if (state.expandedFolder?.id == folderId && updatedExpanded != null) {
+                    state.copy(expandedFolder = updatedExpanded)
+                } else state
+            }
+        }
+    }
+
+    fun deleteFolder(folderId: String) {
+        viewModelScope.launch {
+            prefsRepo.updateConfig { cfg ->
+                val target = cfg.homeFolders.find { it.id == folderId } ?: return@updateConfig cfg
+                val remainingFolders = cfg.homeFolders.filterNot { it.id == folderId }
+                val nextPinned = (cfg.pinnedHomePackages + target.packages).distinct()
+                val (cW, cH, cF) = HomeLayoutPacker.compactEmptyPagesForAll(
+                    cfg.customWidgets,
+                    cfg.hostedAppWidgets,
+                    remainingFolders,
+                    protectedPages = lastKnownAppPages
+                )
+                cfg.copy(
+                    customWidgets = cW,
+                    hostedAppWidgets = cH,
+                    homeFolders = cF,
+                    pinnedHomePackages = nextPinned
+                )
+            }
+            _uiState.update { it.copy(expandedFolder = null, selectedEditItemKey = null) }
+            showBanner("Folder ungrouped to Home screen")
+        }
     }
 
     fun openFolder(folder: HomeFolder) {
@@ -447,11 +657,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun openAppDrawer() {
         _uiState.update {
             it.copy(
-                showAppDrawer = true,
+                showAppDrawer = false,
                 showControlCenter = false,
                 showSpotlight = false,
                 showCustomizationStudio = false,
-                showHomeCustomizeSheet = false
+                showHomeCustomizeSheet = false,
+                requestedHomeSubPage = 999
             )
         }
     }
@@ -564,14 +775,24 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val nextHosted = cfg.hostedAppWidgets
                     .filterNot { it.pageIndex == pageIndex }
                     .map { h -> if (h.pageIndex > pageIndex) h.copy(pageIndex = h.pageIndex - 1) else h }
-                val (compactedCustom, compactedHosted) = HomeLayoutPacker.compactEmptyWidgetPages(
+                val nextFolders = cfg.homeFolders
+                    .map { f ->
+                        when {
+                            f.pageIndex == pageIndex -> f.copy(pageIndex = (pageIndex - 1).coerceAtLeast(0))
+                            f.pageIndex > pageIndex -> f.copy(pageIndex = f.pageIndex - 1)
+                            else -> f
+                        }
+                    }
+                val (compactedCustom, compactedHosted, compactedFolders) = HomeLayoutPacker.compactEmptyPagesForAll(
                     nextCustom,
                     nextHosted,
+                    nextFolders,
                     protectedPages = lastKnownAppPages
                 )
                 cfg.copy(
                     customWidgets = compactedCustom,
                     hostedAppWidgets = compactedHosted,
+                    homeFolders = compactedFolders,
                     extraHomePages = 0
                 )
             }
@@ -615,11 +836,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         runCatching {
             ctx.startActivity(SystemActivityMonitor.buildNotificationAccessIntent())
         }
-        showBanner("Enable Aether notification access for live song titles")
+        showBanner("Enable Aether notification access for song titles & notification badges")
     }
 
     suspend fun persistWidgetImage(uri: Uri): String? =
-        appsRepo.persistPickedImage(uri, "widget_img_${System.currentTimeMillis()}_")
+        appsRepo.persistPickedImage(uri, "widget_img_${System.currentTimeMillis()}_", replaceExistingPrefix = false)
 
     fun saveCustomWidget(widget: CustomPhotoWidget) {
         viewModelScope.launch {
@@ -629,7 +850,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val list = cfg.customWidgets.toMutableList()
                 val idx = list.indexOfFirst { it.id == widget.id }
                 isEdit = idx >= 0
-                val normalized = widget.copy(pageIndex = safePage)
+                val normalized = widget.copy(
+                    pageIndex = safePage,
+                    orderIndex = widget.orderIndex.coerceAtLeast(0)
+                )
                 if (idx >= 0) list[idx] = normalized else list.add(normalized)
                 cfg.copy(
                     customWidgets = list,
@@ -659,26 +883,102 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun removeCustomWidget(widgetId: String) {
+    fun moveCustomWidget(widgetId: String, deltaOrder: Int, targetPage: Int? = null) {
         viewModelScope.launch {
             prefsRepo.updateConfig { cfg ->
+                val nextWidgets = cfg.customWidgets.map { w ->
+                    if (w.id == widgetId) {
+                        w.copy(
+                            orderIndex = (w.orderIndex + deltaOrder).coerceIn(0, 48),
+                            pageIndex = (targetPage ?: w.pageIndex).coerceAtLeast(0)
+                        )
+                    } else w
+                }
+                val (cW, cH, cF) = HomeLayoutPacker.compactEmptyPagesForAll(
+                    nextWidgets,
+                    cfg.hostedAppWidgets,
+                    cfg.homeFolders,
+                    protectedPages = lastKnownAppPages + (targetPage ?: 0)
+                )
+                cfg.copy(customWidgets = cW, hostedAppWidgets = cH, homeFolders = cF)
+            }
+        }
+    }
+
+    fun moveHostedWidget(appWidgetId: Int, deltaOrder: Int, targetPage: Int? = null) {
+        viewModelScope.launch {
+            prefsRepo.updateConfig { cfg ->
+                val nextHosted = cfg.hostedAppWidgets.map { h ->
+                    if (h.appWidgetId == appWidgetId) {
+                        h.copy(
+                            orderIndex = (h.orderIndex + deltaOrder).coerceIn(0, 48),
+                            pageIndex = (targetPage ?: h.pageIndex).coerceAtLeast(0)
+                        )
+                    } else h
+                }
+                val (cW, cH, cF) = HomeLayoutPacker.compactEmptyPagesForAll(
+                    cfg.customWidgets,
+                    nextHosted,
+                    cfg.homeFolders,
+                    protectedPages = lastKnownAppPages + (targetPage ?: 0)
+                )
+                cfg.copy(customWidgets = cW, hostedAppWidgets = cH, homeFolders = cF)
+            }
+        }
+    }
+
+    fun moveHomeApp(packageName: String, deltaOrder: Int) {
+        viewModelScope.launch {
+            prefsRepo.updateConfig { cfg ->
+                val list = cfg.pinnedHomePackages.toMutableList()
+                val idx = list.indexOf(packageName)
+                if (idx < 0) return@updateConfig cfg
+                val target = (idx + deltaOrder).coerceIn(0, list.lastIndex)
+                if (target != idx) {
+                    val item = list.removeAt(idx)
+                    list.add(target, item)
+                }
+                cfg.copy(pinnedHomePackages = list)
+            }
+        }
+    }
+
+    fun selectEditItem(key: String?) {
+        _uiState.update { it.copy(selectedEditItemKey = key) }
+    }
+
+    fun removeCustomWidget(widgetId: String) {
+        viewModelScope.launch {
+            var removedImagePath: String? = null
+            var inUsePaths: Set<String> = emptySet()
+            prefsRepo.updateConfig { cfg ->
+                removedImagePath = cfg.customWidgets.find { it.id == widgetId }?.imagePath
                 val remaining = cfg.customWidgets.filterNot { it.id == widgetId }
-                val (compactedCustom, compactedHosted) = HomeLayoutPacker.compactEmptyWidgetPages(
+                inUsePaths = buildSet {
+                    cfg.customWallpaperPath?.let(::add)
+                    cfg.customWidgetPhotoPath?.let(::add)
+                    remaining.mapNotNull { it.imagePath }.forEach(::add)
+                }
+                val (compactedCustom, compactedHosted, compactedFolders) = HomeLayoutPacker.compactEmptyPagesForAll(
                     remaining,
                     cfg.hostedAppWidgets,
+                    cfg.homeFolders,
                     protectedPages = lastKnownAppPages
                 )
                 cfg.copy(
                     customWidgets = compactedCustom,
                     hostedAppWidgets = compactedHosted,
+                    homeFolders = compactedFolders,
                     extraHomePages = 0
                 )
             }
+            appsRepo.deleteStoredFileIfUnused(removedImagePath, inUsePaths)
             _uiState.update {
                 it.copy(
                     showAddWidgetDialog = false,
                     editingWidget = null,
-                    transientBlankPageIndex = null
+                    transientBlankPageIndex = null,
+                    selectedEditItemKey = if (it.selectedEditItemKey == "widget:$widgetId") null else it.selectedEditItemKey
                 )
             }
             showBanner("Widget removed")
@@ -712,15 +1012,22 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             prefsRepo.updateConfig { cfg ->
                 val remaining = cfg.hostedAppWidgets.filterNot { it.appWidgetId == appWidgetId }
-                val (compactedCustom, compactedHosted) = HomeLayoutPacker.compactEmptyWidgetPages(
+                val (compactedCustom, compactedHosted, compactedFolders) = HomeLayoutPacker.compactEmptyPagesForAll(
                     cfg.customWidgets,
                     remaining,
+                    cfg.homeFolders,
                     protectedPages = lastKnownAppPages
                 )
                 cfg.copy(
                     customWidgets = compactedCustom,
                     hostedAppWidgets = compactedHosted,
+                    homeFolders = compactedFolders,
                     extraHomePages = 0
+                )
+            }
+            _uiState.update {
+                it.copy(
+                    selectedEditItemKey = if (it.selectedEditItemKey == "hosted:$appWidgetId") null else it.selectedEditItemKey
                 )
             }
             showBanner("System widget removed")
@@ -754,6 +1061,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 showCustomizationStudio = false,
                 showHomeCustomizeSheet = false,
                 showAddWidgetDialog = false,
+                showCreateFolderDialog = false,
                 editingWidget = null,
                 expandedFolder = null,
                 contextMenuApp = null,
@@ -767,6 +1075,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update {
             it.copy(
                 isHomeEditMode = enabled,
+                selectedEditItemKey = if (!enabled) null else it.selectedEditItemKey,
                 showHomeCustomizeSheet = if (!enabled) false else it.showHomeCustomizeSheet,
                 transientBlankPageIndex = if (!enabled) null else it.transientBlankPageIndex
             )
@@ -774,14 +1083,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (!enabled) {
             viewModelScope.launch {
                 prefsRepo.updateConfig { cfg ->
-                    val (compactedCustom, compactedHosted) = HomeLayoutPacker.compactEmptyWidgetPages(
+                    val (compactedCustom, compactedHosted, compactedFolders) = HomeLayoutPacker.compactEmptyPagesForAll(
                         cfg.customWidgets,
                         cfg.hostedAppWidgets,
+                        cfg.homeFolders,
                         protectedPages = lastKnownAppPages
                     )
                     cfg.copy(
                         customWidgets = compactedCustom,
                         hostedAppWidgets = compactedHosted,
+                        homeFolders = compactedFolders,
                         extraHomePages = 0
                     )
                 }

@@ -466,19 +466,65 @@ class InstalledAppsRepository(private val context: Context) {
     }
 
     suspend fun persistPickedWallpaper(uri: Uri): String? =
-        persistPickedImage(uri, "custom_wallpaper_")
+        persistPickedImage(uri, "custom_wallpaper_", replaceExistingPrefix = true)
 
-    suspend fun persistPickedImage(uri: Uri, prefix: String): String? = withContext(Dispatchers.IO) {
+    suspend fun persistPickedImage(
+        uri: Uri,
+        prefix: String,
+        replaceExistingPrefix: Boolean = false
+    ): String? = withContext(Dispatchers.IO) {
         runCatching {
-            val dest = File(context.filesDir, "${prefix}${System.currentTimeMillis()}.jpg")
-            context.filesDir.listFiles { _, name -> name.startsWith(prefix) }
-                ?.forEach { it.delete() }
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                FileOutputStream(dest).use { output ->
-                    input.copyTo(output)
+            val uniqueId = java.util.UUID.randomUUID().toString().take(8)
+            val dest = File(context.filesDir, "${prefix}${System.currentTimeMillis()}_${uniqueId}.jpg")
+            if (replaceExistingPrefix) {
+                context.filesDir.listFiles { _, name -> name.startsWith(prefix) }
+                    ?.forEach { it.delete() }
+            }
+
+            val decodedDownscaled = runCatching {
+                val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream, null, boundsOpts)
+                }
+                val maxEdge = 1600
+                var sample = 1
+                if (boundsOpts.outWidth > maxEdge || boundsOpts.outHeight > maxEdge) {
+                    val halfW = boundsOpts.outWidth / 2
+                    val halfH = boundsOpts.outHeight / 2
+                    while ((halfW / sample) >= maxEdge || (halfH / sample) >= maxEdge) {
+                        sample *= 2
+                    }
+                }
+                val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream, null, decodeOpts)
+                }
+            }.getOrNull()
+
+            if (decodedDownscaled != null) {
+                FileOutputStream(dest).use { out ->
+                    decodedDownscaled.compress(Bitmap.CompressFormat.JPEG, 90, out)
+                }
+                decodedDownscaled.recycle()
+            } else {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(dest).use { output ->
+                        input.copyTo(output)
+                    }
                 }
             }
-            dest.absolutePath
+
+            dest.takeIf { it.exists() && it.length() > 0L }?.absolutePath
         }.getOrNull()
+    }
+
+    fun deleteStoredFileIfUnused(path: String?, inUsePaths: Set<String>) {
+        if (path.isNullOrBlank() || path in inUsePaths) return
+        runCatching {
+            val file = File(path)
+            if (file.exists() && file.parentFile?.absolutePath == context.filesDir.absolutePath) {
+                file.delete()
+            }
+        }
     }
 }

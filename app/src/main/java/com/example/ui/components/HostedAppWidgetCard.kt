@@ -4,13 +4,17 @@ import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
 import android.widget.FrameLayout
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +39,8 @@ fun HostedAppWidgetCard(
     config: LauncherConfig,
     isEditMode: Boolean,
     onRemove: () -> Unit,
+    onMoveEarlier: (() -> Unit)? = null,
+    onMoveLater: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -82,24 +88,55 @@ fun HostedAppWidgetCard(
             }
 
             if (isEditMode) {
-                Surface(
-                    onClick = onRemove,
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.5f)),
+                Row(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .size(30.dp)
-                        .testTag("remove_hosted_widget_${hosted.appWidgetId}")
+                        .padding(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Remove system widget",
-                            tint = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.size(15.dp)
-                        )
+                    if (onMoveEarlier != null) {
+                        Surface(
+                            onClick = onMoveEarlier,
+                            shape = CircleShape,
+                            color = Color(0xCC111827),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Move earlier", tint = Color.White, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                    if (onMoveLater != null) {
+                        Surface(
+                            onClick = onMoveLater,
+                            shape = CircleShape,
+                            color = Color(0xCC111827),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Move later", tint = Color.White, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                    Surface(
+                        onClick = onRemove,
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .size(28.dp)
+                            .testTag("remove_hosted_widget_${hosted.appWidgetId}")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Remove system widget",
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
                     }
                 }
             }

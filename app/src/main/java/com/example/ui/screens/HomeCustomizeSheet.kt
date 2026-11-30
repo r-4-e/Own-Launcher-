@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,7 +24,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -59,7 +59,10 @@ import com.example.ui.components.LiquidGlassSurface
 @Composable
 fun HomeCustomizeSheet(
     config: LauncherConfig,
+    hasNotificationAccess: Boolean = false,
     onUpdateConfig: ((LauncherConfig) -> LauncherConfig) -> Unit,
+    onOpenNotificationAccess: () -> Unit = {},
+    onScatterAllApps: () -> Unit = {},
     onOpenFullStudio: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
@@ -106,7 +109,7 @@ fun HomeCustomizeSheet(
                     Column {
                         Text("Customize Home", style = MaterialTheme.typography.titleLarge, color = Color.White)
                         Text(
-                            "iOS 18 / 26 live icons, tint spectrum & layout",
+                            "iOS 18 / 26 live icons, badges & tint spectrum",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.68f)
                         )
@@ -143,7 +146,6 @@ fun HomeCustomizeSheet(
                     }
                 }
 
-                // iOS 18 Icon Look Modes
                 Text("Icon Appearance", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -160,7 +162,6 @@ fun HomeCustomizeSheet(
                     }
                 }
 
-                // iOS 18 Small vs Large + Custom Size
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -179,7 +180,6 @@ fun HomeCustomizeSheet(
                     )
                 }
 
-                // Custom Hue Spectrum Bar (not limited to presets!)
                 Text("Custom Color Spectrum", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 Box(
                     modifier = Modifier
@@ -221,7 +221,6 @@ fun HomeCustomizeSheet(
                     )
                 )
 
-                // Icon Corner Radius & Size Sliders
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -248,13 +247,56 @@ fun HomeCustomizeSheet(
                     }
                 }
 
-                // Home Clock Visibility & Color Style
+                // Notification Count Bubbles + Home Search Pill
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Show Home Clock", style = MaterialTheme.typography.bodyLarge, color = Color.White)
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text("Notification Count Bubbles", style = MaterialTheme.typography.bodyLarge, color = Color.White)
+                        Text(
+                            text = if (hasNotificationAccess) "Live red count badges active" else "Tap Grant Access for app unread counts",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.65f)
+                        )
+                    }
+                    Switch(
+                        checked = config.showNotificationBadges,
+                        onCheckedChange = { c -> onUpdateConfig { it.copy(showNotificationBadges = c) } },
+                        modifier = Modifier.testTag("quick_notification_badges_switch")
+                    )
+                }
+
+                if (config.showNotificationBadges && !hasNotificationAccess) {
+                    FilledTonalButton(
+                        onClick = onOpenNotificationAccess,
+                        modifier = Modifier.fillMaxWidth().testTag("quick_grant_notification_access")
+                    ) {
+                        Icon(Icons.Rounded.NotificationsActive, null, modifier = Modifier.size(16.dp))
+                        Text("  Grant Notification Access for Red Badges")
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Home Bottom Search Pill", style = MaterialTheme.typography.bodyLarge, color = Color.White)
+                    Switch(
+                        checked = config.showHomeSearchBar,
+                        onCheckedChange = { c -> onUpdateConfig { it.copy(showHomeSearchBar = c) } },
+                        modifier = Modifier.testTag("quick_home_search_switch")
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Legacy Hero Top Clock", style = MaterialTheme.typography.bodyLarge, color = Color.White)
                     Switch(
                         checked = config.showHomeClock,
                         onCheckedChange = { c -> onUpdateConfig { it.copy(showHomeClock = c) } }
@@ -272,6 +314,13 @@ fun HomeCustomizeSheet(
                             )
                         }
                     }
+                }
+
+                FilledTonalButton(
+                    onClick = onScatterAllApps,
+                    modifier = Modifier.fillMaxWidth().testTag("quick_scatter_all_apps")
+                ) {
+                    Text("Scatter All Apps Across Home (No Folders)")
                 }
             }
         }

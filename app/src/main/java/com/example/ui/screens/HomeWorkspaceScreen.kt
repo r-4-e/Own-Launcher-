@@ -3,9 +3,9 @@ package com.example.ui.screens
 import android.appwidget.AppWidgetHost
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -42,26 +41,23 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.AddToHomeScreen
-import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatteryStd
-import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -69,17 +65,13 @@ import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -106,7 +98,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -119,18 +110,17 @@ import com.example.model.HomeFolder
 import com.example.model.HomeGridItem
 import com.example.model.HomeLayoutPacker
 import com.example.model.HomePageContent
-import com.example.model.HostedAppWidget
-import com.example.model.IconSizeOption
 import com.example.model.LauncherConfig
 import com.example.model.LauncherUiState
+import com.example.model.PlacedGridContent
 import com.example.model.StudioTab
-import com.example.model.WidgetSizeSpan
 import com.example.ui.components.AetherHubTile
 import com.example.ui.components.AppIconTile
 import com.example.ui.components.CustomPhotoWidgetCard
 import com.example.ui.components.HomeAestheticWidgetsSection
 import com.example.ui.components.HomeFolderTile
 import com.example.ui.components.HostedAppWidgetCard
+import com.example.ui.components.LargeHomeFolderTile
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.WallpaperBackdrop
 import com.example.ui.components.resolveIconShape
@@ -160,12 +150,12 @@ fun HomeWorkspaceScreen(
     onToggleMedia: () -> Unit,
     onSkipMedia: () -> Unit,
     onPreviousMedia: () -> Unit,
-    onOpenDrawer: () -> Unit,
-    onOpenDrawerCategory: (AppCategory) -> Unit,
+    onOpenSearch: () -> Unit = {},
     onOpenControlCenter: () -> Unit,
     onOpenStudio: (StudioTab) -> Unit,
     onOpenHomeCustomize: () -> Unit,
     onOpenAddWidget: (CustomPhotoWidget?, Int) -> Unit,
+    onOpenCreateFolder: () -> Unit = {},
     onCreateNewHomePage: (Boolean, Int) -> Unit,
     onDeleteHomePage: (Int) -> Unit,
     onConsumeRequestedHomeSubPage: () -> Unit,
@@ -174,6 +164,12 @@ fun HomeWorkspaceScreen(
     onUpdateWidgetInline: (CustomPhotoWidget) -> Unit,
     onRemoveCustomWidget: (String) -> Unit,
     onRemoveHostedWidget: (Int) -> Unit,
+    onMoveCustomWidget: (String, Int) -> Unit = { _, _ -> },
+    onMoveHostedWidget: (Int, Int) -> Unit = { _, _ -> },
+    onMoveFolder: (String, Int) -> Unit = { _, _ -> },
+    onDeleteFolder: (String) -> Unit = {},
+    onMoveHomeApp: (String, Int) -> Unit = { _, _ -> },
+    onSelectEditItem: (String?) -> Unit = {},
     onTriggerDoubleTap: () -> Unit,
     onTriggerSwipeDown: () -> Unit,
     onToggleHomeEditMode: (Boolean) -> Unit,
@@ -262,7 +258,11 @@ fun HomeWorkspaceScreen(
 
     LaunchedEffect(uiState.requestedHomeSubPage, packedHomePages.size) {
         val targetSub = uiState.requestedHomeSubPage ?: return@LaunchedEffect
-        val targetPagerIndex = (1 + targetSub).coerceIn(1, totalPagerCount - 2)
+        val targetPagerIndex = if (targetSub >= packedHomePages.size) {
+            totalPagerCount - 1
+        } else {
+            (1 + targetSub).coerceIn(1, totalPagerCount - 2)
+        }
         if (config.animationsEnabled) {
             pagerState.animateScrollToPage(targetPagerIndex)
         } else {
@@ -290,7 +290,6 @@ fun HomeWorkspaceScreen(
                 .padding(top = statusTop + 6.dp, bottom = navBottom + 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-
             BoxWithConstraints(
                 modifier = Modifier
                     .weight(1f)
@@ -343,11 +342,11 @@ fun HomeWorkspaceScreen(
                                     onLongPressApp = onLongPressApp,
                                     onUnpinHomeApp = onUnpinHomeApp,
                                     onOpenFolder = onOpenFolder,
-                                    onOpenDrawer = onOpenDrawer,
                                     onOpenControlCenter = onOpenControlCenter,
                                     onOpenStudio = { tab -> onOpenStudio(tab) },
                                     onOpenHomeCustomize = onOpenHomeCustomize,
                                     onOpenAddWidget = { existing -> onOpenAddWidget(existing, homeContent.pageIndex) },
+                                    onOpenCreateFolder = onOpenCreateFolder,
                                     onCreateNewWidgetPage = {
                                         onCreateNewHomePage(true, packedHomePages.size)
                                     },
@@ -355,6 +354,12 @@ fun HomeWorkspaceScreen(
                                     onUpdateWidgetInline = onUpdateWidgetInline,
                                     onRemoveCustomWidget = onRemoveCustomWidget,
                                     onRemoveHostedWidget = onRemoveHostedWidget,
+                                    onMoveCustomWidget = onMoveCustomWidget,
+                                    onMoveHostedWidget = onMoveHostedWidget,
+                                    onMoveFolder = onMoveFolder,
+                                    onDeleteFolder = onDeleteFolder,
+                                    onMoveHomeApp = onMoveHomeApp,
+                                    onSelectEditItem = onSelectEditItem,
                                     onToggleMedia = onToggleMedia,
                                     onSkipMedia = onSkipMedia,
                                     onPreviousMedia = onPreviousMedia,
@@ -375,8 +380,6 @@ fun HomeWorkspaceScreen(
                                 onQueryChange = onSearchQueryChange,
                                 onLaunchApp = onLaunchApp,
                                 onLongPressApp = onLongPressApp,
-                                onOpenCategory = onOpenDrawerCategory,
-                                onOpenAllApps = onOpenDrawer,
                                 onWebSearch = onWebSearch,
                                 onMapsSearch = onMapsSearch,
                                 onDialNumber = onDialNumber,
@@ -387,15 +390,45 @@ fun HomeWorkspaceScreen(
                 }
             }
 
-            // Bottom Dynamic Page Dots + iOS 26 Floating Liquid Glass Dock
+            // Bottom Dynamic Page Dots + Optional Search Pill + iOS 26 Floating Liquid Glass Dock
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 600.dp)
                     .padding(horizontal = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(9.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (config.showHomeSearchBar && pagerState.currentPage in 1..packedHomePages.size) {
+                    LiquidGlassSurface(
+                        shape = CircleShape,
+                        glassIntensity = config.glassIntensity,
+                        specularBorders = config.specularBorders,
+                        blendPreset = config.blendPreset,
+                        modifier = Modifier
+                            .clickable { onOpenSearch() }
+                            .testTag("home_bottom_search_pill")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = "Search",
+                                tint = Color.White.copy(alpha = 0.88f),
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "Search",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = 0.88f)
+                            )
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier
                         .clip(CircleShape)
@@ -430,7 +463,6 @@ fun HomeWorkspaceScreen(
                     }
                 }
 
-                // Floating Liquid Glass Dock (iOS 26 style with customizable count & 2x2 App Library folder tile)
                 if (config.showDock) {
                     val dockLimit = config.dockIconCount.coerceIn(3, 5)
                     val dockApps = config.dockPackages
@@ -453,6 +485,7 @@ fun HomeWorkspaceScreen(
                                     config = config,
                                     showLabel = false,
                                     isEditMode = uiState.isHomeEditMode,
+                                    notificationCount = uiState.liveActivity.notificationCounts[app.packageName] ?: 0,
                                     onClick = { onLaunchApp(app) },
                                     onLongClick = { onLongPressApp(app) }
                                 )
@@ -461,8 +494,18 @@ fun HomeWorkspaceScreen(
                             if (config.showDockLibraryTile) {
                                 DockAppLibraryTile(
                                     config = config,
-                                    onClick = { scope.launch { pagerState.animateScrollToPage(totalPagerCount - 1) } },
-                                    onLongClick = onOpenDrawer
+                                    onClick = {
+                                        scope.launch {
+                                            if (config.animationsEnabled) pagerState.animateScrollToPage(totalPagerCount - 1)
+                                            else pagerState.scrollToPage(totalPagerCount - 1)
+                                        }
+                                    },
+                                    onLongClick = {
+                                        scope.launch {
+                                            if (config.animationsEnabled) pagerState.animateScrollToPage(totalPagerCount - 1)
+                                            else pagerState.scrollToPage(totalPagerCount - 1)
+                                        }
+                                    }
                                 )
                             }
                         }
@@ -563,16 +606,22 @@ private fun MainHomePage(
     onLongPressApp: (AppEntry) -> Unit,
     onUnpinHomeApp: (AppEntry) -> Unit,
     onOpenFolder: (HomeFolder) -> Unit,
-    onOpenDrawer: () -> Unit,
     onOpenControlCenter: () -> Unit,
     onOpenStudio: (StudioTab) -> Unit,
     onOpenHomeCustomize: () -> Unit,
     onOpenAddWidget: (CustomPhotoWidget?) -> Unit,
+    onOpenCreateFolder: () -> Unit,
     onCreateNewWidgetPage: () -> Unit,
     onDeleteHomePage: () -> Unit,
     onUpdateWidgetInline: (CustomPhotoWidget) -> Unit,
     onRemoveCustomWidget: (String) -> Unit,
     onRemoveHostedWidget: (Int) -> Unit,
+    onMoveCustomWidget: (String, Int) -> Unit,
+    onMoveHostedWidget: (Int, Int) -> Unit,
+    onMoveFolder: (String, Int) -> Unit,
+    onDeleteFolder: (String) -> Unit,
+    onMoveHomeApp: (String, Int) -> Unit,
+    onSelectEditItem: (String?) -> Unit,
     onToggleMedia: () -> Unit,
     onSkipMedia: () -> Unit,
     onPreviousMedia: () -> Unit,
@@ -602,10 +651,7 @@ private fun MainHomePage(
     var accumulatedVerticalDrag by remember { mutableFloatStateOf(0f) }
     var dragStartX by remember { mutableFloatStateOf(0f) }
 
-    val isCurrentPageEmpty = pageContent.pageIndex > 0 &&
-        pageContent.widgets.isEmpty() &&
-        pageContent.hostedWidgets.isEmpty() &&
-        pageContent.items.isEmpty()
+    val isCurrentPageEmpty = pageContent.pageIndex > 0 && pageContent.placements.isEmpty()
 
     Column(
         modifier = Modifier
@@ -627,23 +673,20 @@ private fun MainHomePage(
                         accumulatedVerticalDrag += dragAmount
                     },
                     onDragEnd = {
-                        when {
-                            accumulatedVerticalDrag < -95f -> onOpenDrawer()
-                            accumulatedVerticalDrag > 95f -> {
-                                if (dragStartX > containerWidthPx * 0.58f) {
-                                    onOpenControlCenter()
-                                } else {
-                                    onTriggerSwipeDown()
-                                }
+                        if (accumulatedVerticalDrag > 95f) {
+                            if (dragStartX > containerWidthPx * 0.58f) {
+                                onOpenControlCenter()
+                            } else {
+                                onTriggerSwipeDown()
                             }
                         }
                         accumulatedVerticalDrag = 0f
                     }
                 )
             }
-            .padding(horizontal = 18.dp, vertical = 4.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp)
             .testTag("home_pinned_grid"),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (pageContent.showClockAndWidgets) {
@@ -741,7 +784,7 @@ private fun MainHomePage(
                         specularBorders = true,
                         blendPreset = config.blendPreset,
                         modifier = Modifier
-                            .padding(top = 8.dp)
+                            .padding(top = 6.dp)
                             .fillMaxWidth()
                             .clickable { onRequestDefaultLauncher() }
                             .testTag("home_set_default_launcher_pill")
@@ -779,122 +822,203 @@ private fun MainHomePage(
             }
         }
 
-        // Home Edit Mode Floating Pill (+ Widget, Customize, + Page, Wall, Remove Empty Page, Done)
+        // Home Edit Mode Floating Pill (+ Widget, + Folder, Customize, + Page, Wall, Del Page, Done)
         AnimatedVisibility(
             visible = uiState.isHomeEditMode,
             enter = fadeIn(),
             exit = fadeOut()
         ) {
-            LiquidGlassSurface(
-                shape = CircleShape,
-                glassIntensity = 0.85f,
-                specularBorders = true,
-                blendPreset = config.blendPreset
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                LiquidGlassSurface(
+                    shape = CircleShape,
+                    glassIntensity = 0.85f,
+                    specularBorders = true,
+                    blendPreset = config.blendPreset
                 ) {
-                    Surface(
-                        onClick = { onOpenAddWidget(null) },
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier.testTag("home_edit_add_widget")
+                    Row(
+                        modifier = Modifier
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(Icons.Rounded.AddPhotoAlternate, "Add Widget", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
-                            Text("+ Widget", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                    Surface(
-                        onClick = onOpenHomeCustomize,
-                        shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.14f),
-                        modifier = Modifier.testTag("home_edit_customize")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(Icons.Rounded.Palette, "Customize Home", tint = Color.White, modifier = Modifier.size(15.dp))
-                            Text("Customize", style = MaterialTheme.typography.labelMedium, color = Color.White)
-                        }
-                    }
-                    Surface(
-                        onClick = onCreateNewWidgetPage,
-                        shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.14f),
-                        modifier = Modifier.testTag("home_edit_new_page")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(Icons.Rounded.AddToHomeScreen, "New Page", tint = Color.White, modifier = Modifier.size(15.dp))
-                            Text("+ Page", style = MaterialTheme.typography.labelMedium, color = Color.White)
-                        }
-                    }
-                    Surface(
-                        onClick = { onOpenStudio(StudioTab.GLASS_WALL) },
-                        shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.14f),
-                        modifier = Modifier.testTag("home_edit_wallpaper")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(Icons.Rounded.Wallpaper, "Change Wallpaper", tint = Color.White, modifier = Modifier.size(15.dp))
-                            Text("Wall", style = MaterialTheme.typography.labelMedium, color = Color.White)
-                        }
-                    }
-                    if (isCurrentPageEmpty) {
                         Surface(
-                            onClick = onDeleteHomePage,
+                            onClick = { onOpenAddWidget(null) },
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            modifier = Modifier.testTag("home_edit_delete_page")
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.testTag("home_edit_add_widget")
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(Icons.Rounded.DeleteOutline, "Delete Page", tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(15.dp))
-                                Text("Del Page", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onErrorContainer)
+                                Icon(Icons.Rounded.AddPhotoAlternate, "Add Widget", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
+                                Text("+ Widget", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                        Surface(
+                            onClick = onOpenCreateFolder,
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.14f),
+                            modifier = Modifier.testTag("home_edit_new_folder")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Rounded.CreateNewFolder, "New Folder", tint = Color.White, modifier = Modifier.size(15.dp))
+                                Text("+ Folder", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                            }
+                        }
+                        Surface(
+                            onClick = onOpenHomeCustomize,
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.14f),
+                            modifier = Modifier.testTag("home_edit_customize")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Rounded.Palette, "Customize Home", tint = Color.White, modifier = Modifier.size(15.dp))
+                                Text("Customize", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                            }
+                        }
+                        Surface(
+                            onClick = onCreateNewWidgetPage,
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.14f),
+                            modifier = Modifier.testTag("home_edit_new_page")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Rounded.AddToHomeScreen, "New Page", tint = Color.White, modifier = Modifier.size(15.dp))
+                                Text("+ Page", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                            }
+                        }
+                        Surface(
+                            onClick = { onOpenStudio(StudioTab.GLASS_WALL) },
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.14f),
+                            modifier = Modifier.testTag("home_edit_wallpaper")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Rounded.Wallpaper, "Change Wallpaper", tint = Color.White, modifier = Modifier.size(15.dp))
+                                Text("Wall", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                            }
+                        }
+                        if (isCurrentPageEmpty) {
+                            Surface(
+                                onClick = onDeleteHomePage,
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                modifier = Modifier.testTag("home_edit_delete_page")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(Icons.Rounded.DeleteOutline, "Delete Page", tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(15.dp))
+                                    Text("Del Page", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onErrorContainer)
+                                }
+                            }
+                        }
+                        Surface(
+                            onClick = { onToggleEditMode(false) },
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.testTag("home_edit_done")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Rounded.Check, "Done editing", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
+                                Text("Done", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimary)
                             }
                         }
                     }
-                    Surface(
-                        onClick = { onToggleEditMode(false) },
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.testTag("home_edit_done")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                }
+
+                // Contextual move bar when user taps an app or folder in Edit Mode
+                uiState.selectedEditItemKey?.let { key ->
+                    val canMove = key.startsWith("app:") || key.startsWith("folder:")
+                    if (canMove) {
+                        LiquidGlassSurface(
+                            shape = CircleShape,
+                            glassIntensity = 0.85f,
+                            specularBorders = true,
+                            blendPreset = config.blendPreset,
+                            modifier = Modifier.testTag("home_edit_move_bar")
                         ) {
-                            Icon(Icons.Rounded.Check, "Done editing", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
-                            Text("Done", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimary)
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    onClick = {
+                                        if (key.startsWith("app:")) onMoveHomeApp(key.removePrefix("app:"), -1)
+                                        else if (key.startsWith("folder:")) onMoveFolder(key.removePrefix("folder:"), -1)
+                                    },
+                                    shape = CircleShape,
+                                    color = Color.White.copy(alpha = 0.14f),
+                                    modifier = Modifier.testTag("edit_move_earlier_button")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Move earlier", tint = Color.White, modifier = Modifier.size(16.dp))
+                                        Text("Earlier", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                                    }
+                                }
+                                Surface(
+                                    onClick = {
+                                        if (key.startsWith("app:")) onMoveHomeApp(key.removePrefix("app:"), 1)
+                                        else if (key.startsWith("folder:")) onMoveFolder(key.removePrefix("folder:"), 1)
+                                    },
+                                    shape = CircleShape,
+                                    color = Color.White.copy(alpha = 0.14f),
+                                    modifier = Modifier.testTag("edit_move_later_button")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("Later", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Move later", tint = Color.White, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                                Surface(
+                                    onClick = { onSelectEditItem(null) },
+                                    shape = CircleShape,
+                                    color = Color.White.copy(alpha = 0.12f)
+                                ) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Deselect item", tint = Color.White, modifier = Modifier.padding(4.dp).size(14.dp))
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Built-in aesthetic widgets ONLY on Page 1 (pageIndex == 0)
         if (pageContent.showClockAndWidgets) {
             HomeAestheticWidgetsSection(
                 config = config,
@@ -905,132 +1029,6 @@ private fun MainHomePage(
             )
         }
 
-        // Custom Interactive & Photo Widgets assigned to this Home page
-        if (pageContent.widgets.isNotEmpty()) {
-            val cols = config.gridColumns.coerceAtLeast(1)
-            val rows = remember(pageContent.widgets, cols) {
-                val packed = mutableListOf<List<CustomPhotoWidget>>()
-                var current = mutableListOf<CustomPhotoWidget>()
-                var used = 0
-                for (w in pageContent.widgets) {
-                    val span = when (w.sizeSpan) {
-                        WidgetSizeSpan.COMPACT_1X1 -> (cols / 2).coerceAtLeast(1)
-                        WidgetSizeSpan.WIDE_2X1, WidgetSizeSpan.FEATURED_2X2 -> cols
-                    }
-                    if (used > 0 && used + span > cols) {
-                        packed.add(current)
-                        current = mutableListOf()
-                        used = 0
-                    }
-                    current.add(w)
-                    used += span
-                    if (used >= cols) {
-                        packed.add(current)
-                        current = mutableListOf()
-                        used = 0
-                    }
-                }
-                if (current.isNotEmpty()) packed.add(current)
-                packed
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                rows.forEach { rowWidgets ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        rowWidgets.forEach { widget ->
-                            val span = when (widget.sizeSpan) {
-                                WidgetSizeSpan.COMPACT_1X1 -> (cols / 2).coerceAtLeast(1).toFloat()
-                                WidgetSizeSpan.WIDE_2X1, WidgetSizeSpan.FEATURED_2X2 -> cols.toFloat()
-                            }
-                            val h = HomeLayoutPacker.widgetHeightDp(widget).dp
-                            CustomPhotoWidgetCard(
-                                widget = widget,
-                                isEditMode = uiState.isHomeEditMode,
-                                config = config,
-                                telemetry = uiState.telemetry,
-                                liveActivity = uiState.liveActivity,
-                                timerState = uiState.timerState,
-                                onUpdateWidgetInline = onUpdateWidgetInline,
-                                onToggleMediaPlay = onToggleMedia,
-                                onSkipNext = onSkipMedia,
-                                onSkipPrevious = onPreviousMedia,
-                                onClick = { onOpenAddWidget(widget) },
-                                onRemove = { onRemoveCustomWidget(widget.id) },
-                                modifier = Modifier
-                                    .weight(span)
-                                    .height(h)
-                            )
-                        }
-                        if (rowWidgets.size == 1 && rowWidgets.first().sizeSpan == WidgetSizeSpan.COMPACT_1X1) {
-                            Spacer(modifier = Modifier.weight((cols - (cols / 2).coerceAtLeast(1)).coerceAtLeast(1).toFloat()))
-                        }
-                    }
-                }
-            }
-        }
-
-        // Hosted Installed Android App Widgets (Google Calendar, Spotify, etc.)
-        if (pageContent.hostedWidgets.isNotEmpty()) {
-            val cols = config.gridColumns.coerceAtLeast(1)
-            val rows = remember(pageContent.hostedWidgets, cols) {
-                val packed = mutableListOf<List<HostedAppWidget>>()
-                var current = mutableListOf<HostedAppWidget>()
-                var used = 0
-                for (w in pageContent.hostedWidgets) {
-                    val span = when (w.sizeSpan) {
-                        WidgetSizeSpan.COMPACT_1X1 -> (cols / 2).coerceAtLeast(1)
-                        WidgetSizeSpan.WIDE_2X1, WidgetSizeSpan.FEATURED_2X2 -> cols
-                    }
-                    if (used > 0 && used + span > cols) {
-                        packed.add(current)
-                        current = mutableListOf()
-                        used = 0
-                    }
-                    current.add(w)
-                    used += span
-                    if (used >= cols) {
-                        packed.add(current)
-                        current = mutableListOf()
-                        used = 0
-                    }
-                }
-                if (current.isNotEmpty()) packed.add(current)
-                packed
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                rows.forEach { rowWidgets ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        rowWidgets.forEach { hosted ->
-                            val span = when (hosted.sizeSpan) {
-                                WidgetSizeSpan.COMPACT_1X1 -> (cols / 2).coerceAtLeast(1).toFloat()
-                                WidgetSizeSpan.WIDE_2X1, WidgetSizeSpan.FEATURED_2X2 -> cols.toFloat()
-                            }
-                            val h = HomeLayoutPacker.hostedWidgetHeightDp(hosted).dp
-                            HostedAppWidgetCard(
-                                hosted = hosted,
-                                appWidgetHost = appWidgetHost,
-                                config = config,
-                                isEditMode = uiState.isHomeEditMode,
-                                onRemove = { onRemoveHostedWidget(hosted.appWidgetId) },
-                                modifier = Modifier
-                                    .weight(span)
-                                    .height(h)
-                            )
-                        }
-                        if (rowWidgets.size == 1 && rowWidgets.first().sizeSpan == WidgetSizeSpan.COMPACT_1X1) {
-                            Spacer(modifier = Modifier.weight((cols - (cols / 2).coerceAtLeast(1)).coerceAtLeast(1).toFloat()))
-                        }
-                    }
-                }
-            }
-        }
-
-        // Empty dedicated new widget page invitation card (with direct Delete Empty Page button)
         if (isCurrentPageEmpty) {
             Spacer(modifier = Modifier.height(24.dp))
             LiquidGlassSurface(
@@ -1055,7 +1053,7 @@ private fun MainHomePage(
                         color = Color.White
                     )
                     Text(
-                        text = "Tap to add Calendar, Weather, Notes, Photos, or Android widgets. Empty pages are removed automatically.",
+                        text = "Tap to add Photos, Clock, Calendar, Weather, Notes, or Android widgets. Empty pages are removed automatically.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color.White.copy(alpha = 0.72f)
                     )
@@ -1069,52 +1067,146 @@ private fun MainHomePage(
                     }
                 }
             }
-        }
+        } else {
+            // Unified 2D Side-by-Side Home Grid (Widgets + Large/Compact Folders + Scattered Apps)
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .testTag("home_unified_grid")
+            ) {
+                val cols = pageContent.gridCols.coerceIn(4, 5)
+                val rows = (pageContent.placements.maxOfOrNull { it.row + it.rowSpan } ?: 1).coerceAtLeast(1)
+                val gap = 10.dp
+                val cellWidth = ((maxWidth - gap * (cols - 1)) / cols).coerceAtLeast(48.dp)
+                val naturalCellHeight = (cellWidth * 1.16f).coerceIn(76.dp, 108.dp)
+                val fitCellHeight = ((maxHeight - gap * (rows - 1)) / rows).coerceAtLeast(66.dp)
+                val cellHeight = minOf(naturalCellHeight, fitCellHeight)
 
-        // Packed non-overflowing grid rows of Hub + Folders + Pinned Apps
-        val gridRows = remember(pageContent.items, config.gridColumns) {
-            pageContent.items.chunked(config.gridColumns.coerceIn(4, 5))
-        }
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            gridRows.forEach { rowItems ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    rowItems.forEach { item ->
-                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
-                            when (item) {
-                                HomeGridItem.AetherHub -> AetherHubTile(
-                                    config = config,
-                                    onClick = { onOpenStudio(StudioTab.PRESETS) }
-                                )
-                                is HomeGridItem.FolderItem -> HomeFolderTile(
-                                    folder = item.folder,
-                                    folderApps = item.apps,
-                                    appIcons = uiState.appIcons,
-                                    config = config,
-                                    isEditMode = uiState.isHomeEditMode,
-                                    onClick = { onOpenFolder(item.folder) },
-                                    onLongClick = { onOpenFolder(item.folder) }
-                                )
-                                is HomeGridItem.AppItem -> AppIconTile(
-                                    app = item.app,
-                                    iconBitmap = uiState.appIcons[item.app.packageName],
-                                    config = config,
-                                    isEditMode = uiState.isHomeEditMode,
-                                    onRemoveFromHome = { onUnpinHomeApp(item.app) },
-                                    onClick = { onLaunchApp(item.app) },
-                                    onLongClick = { onLongPressApp(item.app) }
-                                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    pageContent.placements.forEach { placed ->
+                        val xOffset = (cellWidth + gap) * placed.col
+                        val yOffset = (cellHeight + gap) * placed.row
+                        val itemWidth = cellWidth * placed.colSpan + gap * (placed.colSpan - 1)
+                        val itemHeight = cellHeight * placed.rowSpan + gap * (placed.rowSpan - 1)
+                        val isSelectedForMove = uiState.isHomeEditMode && uiState.selectedEditItemKey == placed.key
+
+                        Box(
+                            modifier = Modifier
+                                .offset(x = xOffset, y = yOffset)
+                                .size(width = itemWidth, height = itemHeight)
+                                .then(
+                                    if (isSelectedForMove) {
+                                        Modifier
+                                            .border(
+                                                BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
+                                                RoundedCornerShape(22.dp)
+                                            )
+                                            .padding(2.dp)
+                                    } else Modifier
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            when (val c = placed.content) {
+                                is PlacedGridContent.Widget -> {
+                                    CustomPhotoWidgetCard(
+                                        widget = c.widget,
+                                        isEditMode = uiState.isHomeEditMode,
+                                        config = config,
+                                        telemetry = uiState.telemetry,
+                                        liveActivity = uiState.liveActivity,
+                                        timerState = uiState.timerState,
+                                        onUpdateWidgetInline = onUpdateWidgetInline,
+                                        onToggleMediaPlay = onToggleMedia,
+                                        onSkipNext = onSkipMedia,
+                                        onSkipPrevious = onPreviousMedia,
+                                        onMoveEarlier = { onMoveCustomWidget(c.widget.id, -1) },
+                                        onMoveLater = { onMoveCustomWidget(c.widget.id, 1) },
+                                        onClick = { onOpenAddWidget(c.widget) },
+                                        onRemove = { onRemoveCustomWidget(c.widget.id) },
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+
+                                is PlacedGridContent.HostedWidget -> {
+                                    HostedAppWidgetCard(
+                                        hosted = c.hosted,
+                                        appWidgetHost = appWidgetHost,
+                                        config = config,
+                                        isEditMode = uiState.isHomeEditMode,
+                                        onMoveEarlier = { onMoveHostedWidget(c.hosted.appWidgetId, -1) },
+                                        onMoveLater = { onMoveHostedWidget(c.hosted.appWidgetId, 1) },
+                                        onRemove = { onRemoveHostedWidget(c.hosted.appWidgetId) },
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+
+                                is PlacedGridContent.Folder -> {
+                                    val folderBadgeSum = c.apps.sumOf {
+                                        uiState.liveActivity.notificationCounts[it.packageName] ?: 0
+                                    }
+                                    if (c.folder.isLarge2x2) {
+                                        LargeHomeFolderTile(
+                                            folder = c.folder,
+                                            folderApps = c.apps,
+                                            appIcons = uiState.appIcons,
+                                            config = config,
+                                            isEditMode = uiState.isHomeEditMode,
+                                            notificationCount = folderBadgeSum,
+                                            onLaunchApp = { app ->
+                                                if (uiState.isHomeEditMode) onSelectEditItem(placed.key)
+                                                else onLaunchApp(app)
+                                            },
+                                            onOpenFolder = {
+                                                if (uiState.isHomeEditMode) onSelectEditItem(placed.key)
+                                                else onOpenFolder(c.folder)
+                                            },
+                                            onRemove = { onDeleteFolder(c.folder.id) },
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else {
+                                        HomeFolderTile(
+                                            folder = c.folder,
+                                            folderApps = c.apps,
+                                            appIcons = uiState.appIcons,
+                                            config = config,
+                                            isEditMode = uiState.isHomeEditMode,
+                                            notificationCount = folderBadgeSum,
+                                            onRemove = { onDeleteFolder(c.folder.id) },
+                                            onClick = {
+                                                if (uiState.isHomeEditMode) onSelectEditItem(placed.key)
+                                                else onOpenFolder(c.folder)
+                                            },
+                                            onLongClick = { onOpenFolder(c.folder) }
+                                        )
+                                    }
+                                }
+
+                                PlacedGridContent.AetherHub -> {
+                                    AetherHubTile(
+                                        config = config,
+                                        onClick = { onOpenStudio(StudioTab.PRESETS) }
+                                    )
+                                }
+
+                                is PlacedGridContent.App -> {
+                                    val badgeCount = uiState.liveActivity.notificationCounts[c.app.packageName] ?: 0
+                                    AppIconTile(
+                                        app = c.app,
+                                        iconBitmap = uiState.appIcons[c.app.packageName],
+                                        config = config,
+                                        isEditMode = uiState.isHomeEditMode,
+                                        notificationCount = badgeCount,
+                                        onRemoveFromHome = { onUnpinHomeApp(c.app) },
+                                        onClick = {
+                                            if (uiState.isHomeEditMode) onSelectEditItem(placed.key)
+                                            else onLaunchApp(c.app)
+                                        },
+                                        onLongClick = { onLongPressApp(c.app) }
+                                    )
+                                }
                             }
                         }
-                    }
-                    repeat((config.gridColumns - rowItems.size).coerceAtLeast(0)) {
-                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }
@@ -1376,462 +1468,6 @@ private fun GlanceActionTile(
         ) {
             Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.primary)
             Text(label, style = MaterialTheme.typography.labelMedium, color = Color.White, maxLines = 1)
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun AppLibraryPage(
-    uiState: LauncherUiState,
-    mathResult: String?,
-    onQueryChange: (String) -> Unit,
-    onLaunchApp: (AppEntry) -> Unit,
-    onLongPressApp: (AppEntry) -> Unit,
-    onOpenCategory: (AppCategory) -> Unit,
-    onOpenAllApps: () -> Unit,
-    onWebSearch: (String) -> Unit,
-    onMapsSearch: (String) -> Unit,
-    onDialNumber: (String) -> Unit,
-    onClearRecentSearches: () -> Unit
-) {
-    val config = uiState.config
-    val visibleApps = remember(uiState.allApps, config.hiddenPackages) {
-        uiState.allApps.filter { it.packageName !in config.hiddenPackages }
-    }
-    val grouped = remember(visibleApps) {
-        AppCategory.entries.mapNotNull { category ->
-            val list = visibleApps.filter { it.category == category }
-            if (list.isEmpty()) null else category to list
-        }
-    }
-
-    val matchingApps = remember(visibleApps, config.appLaunchCounts, uiState.searchQuery) {
-        val sortedByUsage = visibleApps.sortedWith(
-            compareByDescending<AppEntry> { config.appLaunchCounts[it.packageName] ?: 0 }
-                .thenBy { it.displayName.lowercase() }
-        )
-        if (uiState.searchQuery.isBlank()) {
-            sortedByUsage
-        } else {
-            val q = uiState.searchQuery.trim()
-            sortedByUsage.filter {
-                it.displayName.contains(q, ignoreCase = true) ||
-                    it.category.title.contains(q, ignoreCase = true) ||
-                    it.packageName.contains(q, ignoreCase = true)
-            }.sortedByDescending {
-                it.displayName.startsWith(q, ignoreCase = true)
-            }
-        }
-    }
-
-    val isPhoneNumberQuery = remember(uiState.searchQuery) {
-        val trimmed = uiState.searchQuery.trim()
-        val digitCount = trimmed.count { it.isDigit() }
-        digitCount >= 3 && trimmed.all { it.isDigit() || it in "+- ()" }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .widthIn(max = 600.dp)
-            .padding(horizontal = 18.dp)
-            .testTag("app_library_page"),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text("App Library", style = MaterialTheme.typography.headlineMedium, color = Color.White)
-                Text(
-                    "${visibleApps.size} apps • Smart Search & Categories",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.72f)
-                )
-            }
-            Surface(
-                onClick = onOpenAllApps,
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer
-            ) {
-                Text(
-                    text = "A–Z List",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                )
-            }
-        }
-
-        // Smart Search moved directly inside App Library!
-        LiquidGlassSurface(
-            shape = CircleShape,
-            glassIntensity = config.glassIntensity,
-            specularBorders = config.specularBorders,
-            blendPreset = config.blendPreset,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("app_library_smart_search")
-        ) {
-            OutlinedTextField(
-                value = uiState.searchQuery,
-                onValueChange = onQueryChange,
-                placeholder = {
-                    Text(
-                        "Smart search — apps, math, units & web",
-                        color = Color.White.copy(alpha = 0.72f)
-                    )
-                },
-                leadingIcon = {
-                    Icon(Icons.Rounded.Search, contentDescription = "Smart search", tint = MaterialTheme.colorScheme.primary)
-                },
-                trailingIcon = {
-                    if (uiState.searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { onQueryChange("") }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Clear search", tint = Color.White)
-                        }
-                    }
-                },
-                singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    focusedBorderColor = Color.Transparent,
-                    unfocusedBorderColor = Color.Transparent,
-                    cursorColor = MaterialTheme.colorScheme.primary
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-
-        if (uiState.searchQuery.isBlank()) {
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(bottom = 16.dp)
-            ) {
-                if (config.recentSearches.isNotEmpty()) {
-                    item {
-                        LiquidGlassSurface(
-                            shape = RoundedCornerShape(22.dp),
-                            glassIntensity = config.glassIntensity,
-                            specularBorders = config.specularBorders,
-                            blendPreset = config.blendPreset,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Icon(Icons.Rounded.History, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                                        Text("Recent Searches", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                                    }
-                                    TextButton(onClick = onClearRecentSearches) {
-                                        Text("Clear", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.78f))
-                                    }
-                                }
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    config.recentSearches.forEach { term ->
-                                        AssistChip(
-                                            onClick = { onQueryChange(term) },
-                                            label = { Text(term, color = Color.White) },
-                                            colors = AssistChipDefaults.assistChipColors(
-                                                containerColor = Color.White.copy(alpha = 0.12f)
-                                            ),
-                                            shape = CircleShape
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                val folderRows = grouped.chunked(2)
-                items(folderRows.size) { rowIdx ->
-                    val pair = folderRows[rowIdx]
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        pair.forEach { (category, apps) ->
-                            Box(modifier = Modifier.weight(1f)) {
-                                AppLibraryFolderCard(
-                                    category = category,
-                                    apps = apps,
-                                    uiState = uiState,
-                                    onLaunchApp = onLaunchApp,
-                                    onLongPressApp = onLongPressApp,
-                                    onOpenCategory = { onOpenCategory(category) }
-                                )
-                            }
-                        }
-                        if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth().animateContentSize(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(bottom = 16.dp)
-            ) {
-                if (mathResult != null) {
-                    item {
-                        LiquidGlassSurface(
-                            shape = RoundedCornerShape(24.dp),
-                            glassIntensity = config.glassIntensity,
-                            specularBorders = config.specularBorders,
-                            blendPreset = config.blendPreset,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    modifier = Modifier.size(42.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Rounded.Calculate, null, tint = MaterialTheme.colorScheme.primary)
-                                    }
-                                }
-                                Column {
-                                    Text(uiState.searchQuery, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.78f))
-                                    Text("= $mathResult", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (matchingApps.isNotEmpty()) {
-                    item {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                text = "MATCHING APPS (${matchingApps.size})",
-                                style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold),
-                                color = Color.White.copy(alpha = 0.90f),
-                                modifier = Modifier.padding(horizontal = 4.dp)
-                            )
-                            matchingApps.take(24).chunked(4).forEach { rowApps ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    rowApps.forEach { app ->
-                                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                            AppIconTile(
-                                                app = app,
-                                                iconBitmap = uiState.appIcons[app.packageName],
-                                                config = config.copy(showAppLabels = true),
-                                                onClick = { onLaunchApp(app) },
-                                                onLongClick = { onLongPressApp(app) }
-                                            )
-                                        }
-                                    }
-                                    repeat(4 - rowApps.size) {
-                                        Spacer(modifier = Modifier.weight(1f))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (isPhoneNumberQuery) {
-                    item {
-                        LiquidGlassSurface(
-                            shape = RoundedCornerShape(22.dp),
-                            glassIntensity = config.glassIntensity,
-                            specularBorders = config.specularBorders,
-                            blendPreset = config.blendPreset,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onDialNumber(uiState.searchQuery.trim()) }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Icon(Icons.Rounded.Phone, null, tint = MaterialTheme.colorScheme.primary)
-                                Text("Call ${uiState.searchQuery.trim()}", style = MaterialTheme.typography.titleMedium, color = Color.White)
-                            }
-                        }
-                    }
-                }
-
-                item {
-                    LiquidGlassSurface(
-                        shape = RoundedCornerShape(22.dp),
-                        glassIntensity = config.glassIntensity,
-                        specularBorders = config.specularBorders,
-                        blendPreset = config.blendPreset,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onWebSearch(uiState.searchQuery) }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Icon(Icons.Rounded.Public, null, tint = MaterialTheme.colorScheme.primary)
-                            Text("Search web for \"${uiState.searchQuery}\"", style = MaterialTheme.typography.titleMedium, color = Color.White)
-                        }
-                    }
-                }
-
-                item {
-                    LiquidGlassSurface(
-                        shape = RoundedCornerShape(22.dp),
-                        glassIntensity = config.glassIntensity,
-                        specularBorders = config.specularBorders,
-                        blendPreset = config.blendPreset,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onMapsSearch(uiState.searchQuery) }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Icon(Icons.Rounded.Map, null, tint = MaterialTheme.colorScheme.primary)
-                            Text("Find \"${uiState.searchQuery}\" in Maps", style = MaterialTheme.typography.titleMedium, color = Color.White)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun AppLibraryFolderCard(
-    category: AppCategory,
-    apps: List<AppEntry>,
-    uiState: LauncherUiState,
-    onLaunchApp: (AppEntry) -> Unit,
-    onLongPressApp: (AppEntry) -> Unit,
-    onOpenCategory: () -> Unit
-) {
-    val config = uiState.config
-    LiquidGlassSurface(
-        shape = RoundedCornerShape(28.dp),
-        glassIntensity = config.glassIntensity,
-        specularBorders = config.specularBorders,
-        blendPreset = config.blendPreset,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onOpenCategory() }
-            .testTag("library_folder_${category.name}")
-    ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = category.title,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Text("${apps.size}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-            }
-
-            val topPair = apps.take(2)
-            val third = apps.getOrNull(2)
-            val remaining = apps.drop(3)
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    topPair.forEach { app ->
-                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            AppIconTile(
-                                app = app,
-                                iconBitmap = uiState.appIcons[app.packageName],
-                                config = config.copy(iconSize = IconSizeOption.COMPACT),
-                                showLabel = false,
-                                onClick = { onLaunchApp(app) },
-                                onLongClick = { onLongPressApp(app) }
-                            )
-                        }
-                    }
-                    if (topPair.size < 2) Spacer(modifier = Modifier.weight(1f))
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (third != null) {
-                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            AppIconTile(
-                                app = third,
-                                iconBitmap = uiState.appIcons[third.packageName],
-                                config = config.copy(iconSize = IconSizeOption.COMPACT),
-                                showLabel = false,
-                                onClick = { onLaunchApp(third) },
-                                onLongClick = { onLongPressApp(third) }
-                            )
-                        }
-                    } else {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(54.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color.White.copy(alpha = 0.08f))
-                            .combinedClickable(onClick = onOpenCategory),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (remaining.size > 1) {
-                            Text("+${remaining.size}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                        } else if (remaining.size == 1) {
-                            val lastApp = remaining.first()
-                            AppIconTile(
-                                app = lastApp,
-                                iconBitmap = uiState.appIcons[lastApp.packageName],
-                                config = config.copy(iconSize = IconSizeOption.COMPACT),
-                                showLabel = false,
-                                onClick = { onLaunchApp(lastApp) },
-                                onLongClick = { onLongPressApp(lastApp) }
-                            )
-                        } else {
-                            Icon(Icons.Rounded.Apps, "View folder", tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
-                        }
-                    }
-                }
-            }
         }
     }
 }
