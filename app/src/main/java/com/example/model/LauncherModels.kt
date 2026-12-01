@@ -29,6 +29,23 @@ enum class WallpaperPreset(val title: String) {
     CUSTOM_PHOTO("Custom Photo")
 }
 
+enum class LockWallpaperPreset(val title: String) {
+    ANGEL_ASCENSION("Ascension Angel"),
+    MATCH_HOME("Match Home"),
+    AURORA_GLASS("Aurora Waves"),
+    OBSIDIAN_PRISM("Obsidian Waves"),
+    SEPIA_RENAISSANCE("Sepia Bronze"),
+    CRIMSON_VELVET("Crimson Velvet"),
+    OCHRE_FRESCO("Ochre Fresco"),
+    CUSTOM_PHOTO("Custom Photo")
+}
+
+enum class LockNotificationStyle(val title: String) {
+    STACK("Stack"),
+    LIST("List"),
+    COUNT("Count")
+}
+
 enum class CuratedArtwork(val title: String) {
     OPHELIA("Ophelia"),
     CREATION_HANDS("Creation"),
@@ -261,6 +278,20 @@ data class DeviceTelemetry(
 )
 
 @Immutable
+data class LockScreenNotification(
+    val key: String,
+    val packageName: String,
+    val appName: String,
+    val title: String,
+    val text: String,
+    val postTimeMs: Long,
+    val category: String? = null,
+    val isOngoing: Boolean = false,
+    val isClearable: Boolean = true,
+    val groupCount: Int = 1
+)
+
+@Immutable
 data class LiveSystemActivity(
     val isCallActive: Boolean = false,
     val callLabel: String = "",
@@ -270,9 +301,12 @@ data class LiveSystemActivity(
     val musicTitle: String = "",
     val musicArtist: String = "",
     val musicSourcePackage: String? = null,
+    val musicDurationMs: Long = 0L,
+    val musicPositionMs: Long = 0L,
     val hasNotificationAccess: Boolean = false,
     val hasOverlayPermission: Boolean = false,
-    val notificationCounts: Map<String, Int> = emptyMap()
+    val notificationCounts: Map<String, Int> = emptyMap(),
+    val notifications: List<LockScreenNotification> = emptyList()
 )
 
 @Immutable
@@ -312,6 +346,13 @@ data class LauncherConfig(
     val clockStyle: ClockStyle = ClockStyle.BOLD_EXPRESSIVE,
     val clockColorStyle: ClockColorStyle = ClockColorStyle.GRADIENT_ACCENT,
     val use24HourClock: Boolean = false,
+    val lockWallpaperPreset: LockWallpaperPreset = LockWallpaperPreset.ANGEL_ASCENSION,
+    val customLockWallpaperPath: String? = null,
+    val lockClockScale: Float = 1.44f,
+    val lockDepthEffect: Boolean = true,
+    val lockShowTopWidget: Boolean = true,
+    val lockShowBottomWidgets: Boolean = true,
+    val lockNotificationStyle: LockNotificationStyle = LockNotificationStyle.STACK,
     val assistiveTouchEnabled: Boolean = true,
     val alwaysOnOverlayEnabled: Boolean = false,
     val jiggleOnEdit: Boolean = true,

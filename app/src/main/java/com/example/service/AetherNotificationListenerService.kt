@@ -14,9 +14,10 @@ class AetherNotificationListenerService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        SystemActivityMonitor.attachListenerService(this)
         val cn = ComponentName(this, AetherNotificationListenerService::class.java)
         runCatching {
-            SystemActivityMonitor.updateFromNotifications(activeNotifications)
+            SystemActivityMonitor.updateFromNotifications(this, activeNotifications)
         }
         SystemActivityMonitor.updateMediaSessions(this, cn)
         SystemActivityMonitor.pollDeviceAudioAndCallState(this)
@@ -34,6 +35,7 @@ class AetherNotificationListenerService : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
+        SystemActivityMonitor.attachListenerService(null)
         sessionsListener?.let { listener ->
             runCatching {
                 val msm = getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
@@ -46,7 +48,7 @@ class AetherNotificationListenerService : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         super.onNotificationPosted(sbn)
         runCatching {
-            SystemActivityMonitor.updateFromNotifications(activeNotifications)
+            SystemActivityMonitor.updateFromNotifications(this, activeNotifications)
         }
         SystemActivityMonitor.updateMediaSessions(
             this,
@@ -58,7 +60,7 @@ class AetherNotificationListenerService : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         super.onNotificationRemoved(sbn)
         runCatching {
-            SystemActivityMonitor.updateFromNotifications(activeNotifications)
+            SystemActivityMonitor.updateFromNotifications(this, activeNotifications)
         }
         SystemActivityMonitor.updateMediaSessions(
             this,

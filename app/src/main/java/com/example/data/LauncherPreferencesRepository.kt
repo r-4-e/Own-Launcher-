@@ -31,12 +31,15 @@ import com.example.model.IconShapeStyle
 import com.example.model.IconSizeOption
 import com.example.model.IconVisualStyle
 import com.example.model.LauncherConfig
+import com.example.model.LockNotificationStyle
+import com.example.model.LockWallpaperPreset
 import com.example.model.OsBlendPreset
 import com.example.model.PhotoWidgetFrameStyle
 import com.example.model.WallpaperPreset
 import com.example.model.WidgetSizeSpan
 import com.example.model.WidgetSurfaceStyle
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -127,6 +130,14 @@ class LauncherPreferencesRepository(private val context: Context) {
         val EXTRA_HOME_PAGES = intPreferencesKey("extra_home_pages")
         val ASSISTIVE_TOUCH_ENABLED = booleanPreferencesKey("assistive_touch_enabled")
         val ALWAYS_ON_OVERLAY_ENABLED = booleanPreferencesKey("always_on_overlay_enabled")
+        val LOCK_WALLPAPER_PRESET = stringPreferencesKey("lock_wallpaper_preset")
+        val CUSTOM_LOCK_WALLPAPER_PATH = stringPreferencesKey("custom_lock_wallpaper_path")
+        val LOCK_CLOCK_SCALE = floatPreferencesKey("lock_clock_scale")
+        val LOCK_DEPTH_EFFECT = booleanPreferencesKey("lock_depth_effect")
+        val LOCK_SHOW_TOP_WIDGET = booleanPreferencesKey("lock_show_top_widget")
+        val LOCK_SHOW_BOTTOM_WIDGETS = booleanPreferencesKey("lock_show_bottom_widgets")
+        val LOCK_NOTIFICATION_STYLE = stringPreferencesKey("lock_notification_style")
+        val SYSTEM_LOCK_SYNCED_V4 = booleanPreferencesKey("system_lock_synced_v4")
     }
 
     val configFlow: Flow<LauncherConfig> = dataStore.data.map { prefs ->
@@ -182,8 +193,27 @@ class LauncherPreferencesRepository(private val context: Context) {
                 if (existingFolders.isNotEmpty() && existingFolders.all { it.id in oldAutoIds }) {
                     prefs[Keys.HOME_FOLDERS] = ""
                 }
-                prefs[Keys.SCHEMA_VERSION] = 3
             }
+            if (version < 4) {
+                prefs[Keys.LOCK_WALLPAPER_PRESET] = LockWallpaperPreset.ANGEL_ASCENSION.name
+                prefs[Keys.LOCK_DEPTH_EFFECT] = true
+                prefs[Keys.LOCK_CLOCK_SCALE] = 1.44f
+                prefs[Keys.LOCK_SHOW_TOP_WIDGET] = true
+                prefs[Keys.LOCK_SHOW_BOTTOM_WIDGETS] = true
+                prefs[Keys.LOCK_NOTIFICATION_STYLE] = LockNotificationStyle.STACK.name
+                prefs[Keys.SCHEMA_VERSION] = 4
+            }
+        }
+    }
+
+    suspend fun shouldRunInitialSystemLockSync(): Boolean {
+        val prefs = dataStore.data.first()
+        return prefs[Keys.SYSTEM_LOCK_SYNCED_V4] != true
+    }
+
+    suspend fun markInitialSystemLockSyncDone() {
+        dataStore.edit { prefs ->
+            prefs[Keys.SYSTEM_LOCK_SYNCED_V4] = true
         }
     }
 
@@ -225,6 +255,13 @@ class LauncherPreferencesRepository(private val context: Context) {
             clockStyle = prefs[Keys.CLOCK_STYLE].toEnum(ClockStyle.BOLD_EXPRESSIVE),
             clockColorStyle = prefs[Keys.CLOCK_COLOR_STYLE].toEnum(ClockColorStyle.GRADIENT_ACCENT),
             use24HourClock = prefs[Keys.USE_24_HOUR] ?: false,
+            lockWallpaperPreset = prefs[Keys.LOCK_WALLPAPER_PRESET].toEnum(LockWallpaperPreset.ANGEL_ASCENSION),
+            customLockWallpaperPath = prefs[Keys.CUSTOM_LOCK_WALLPAPER_PATH]?.takeIf { it.isNotBlank() },
+            lockClockScale = (prefs[Keys.LOCK_CLOCK_SCALE] ?: 1.44f).coerceIn(1.00f, 1.75f),
+            lockDepthEffect = prefs[Keys.LOCK_DEPTH_EFFECT] ?: true,
+            lockShowTopWidget = prefs[Keys.LOCK_SHOW_TOP_WIDGET] ?: true,
+            lockShowBottomWidgets = prefs[Keys.LOCK_SHOW_BOTTOM_WIDGETS] ?: true,
+            lockNotificationStyle = prefs[Keys.LOCK_NOTIFICATION_STYLE].toEnum(LockNotificationStyle.STACK),
             assistiveTouchEnabled = prefs[Keys.ASSISTIVE_TOUCH_ENABLED] ?: true,
             alwaysOnOverlayEnabled = prefs[Keys.ALWAYS_ON_OVERLAY_ENABLED] ?: false,
             jiggleOnEdit = prefs[Keys.JIGGLE_ON_EDIT] ?: true,
@@ -299,6 +336,13 @@ class LauncherPreferencesRepository(private val context: Context) {
             prefs[Keys.CLOCK_STYLE] = updated.clockStyle.name
             prefs[Keys.CLOCK_COLOR_STYLE] = updated.clockColorStyle.name
             prefs[Keys.USE_24_HOUR] = updated.use24HourClock
+            prefs[Keys.LOCK_WALLPAPER_PRESET] = updated.lockWallpaperPreset.name
+            prefs[Keys.CUSTOM_LOCK_WALLPAPER_PATH] = updated.customLockWallpaperPath ?: ""
+            prefs[Keys.LOCK_CLOCK_SCALE] = updated.lockClockScale.coerceIn(1.00f, 1.75f)
+            prefs[Keys.LOCK_DEPTH_EFFECT] = updated.lockDepthEffect
+            prefs[Keys.LOCK_SHOW_TOP_WIDGET] = updated.lockShowTopWidget
+            prefs[Keys.LOCK_SHOW_BOTTOM_WIDGETS] = updated.lockShowBottomWidgets
+            prefs[Keys.LOCK_NOTIFICATION_STYLE] = updated.lockNotificationStyle.name
             prefs[Keys.ASSISTIVE_TOUCH_ENABLED] = updated.assistiveTouchEnabled
             prefs[Keys.ALWAYS_ON_OVERLAY_ENABLED] = updated.alwaysOnOverlayEnabled
             prefs[Keys.JIGGLE_ON_EDIT] = updated.jiggleOnEdit
@@ -343,7 +387,7 @@ class LauncherPreferencesRepository(private val context: Context) {
             prefs[Keys.APP_LAUNCH_COUNTS] = encodeIntMap(updated.appLaunchCounts)
             prefs[Keys.RECENT_SEARCHES] = encodeOrderedList(updated.recentSearches)
             prefs[Keys.QUICK_NOTE] = updated.quickNote
-            prefs[Keys.SCHEMA_VERSION] = 3
+            prefs[Keys.SCHEMA_VERSION] = 4
         }
     }
 

@@ -32,6 +32,8 @@ import com.example.model.IconSizeOption
 import com.example.model.IconVisualStyle
 import com.example.model.LauncherConfig
 import com.example.model.LauncherUiState
+import com.example.model.LockScreenNotification
+import com.example.model.LockWallpaperPreset
 import com.example.model.OsBlendPreset
 import com.example.model.PhotoWidgetFrameStyle
 import com.example.model.StudioTab
@@ -63,6 +65,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     init {
         viewModelScope.launch {
             prefsRepo.migrateToOrionFusionIfNeeded()
+            if (prefsRepo.shouldRunInitialSystemLockSync()) {
+                val ok = appsRepo.applyToSystemLockWallpaper(R.drawable.img_lock_angel_ascension, null)
+                if (ok) {
+                    prefsRepo.markInitialSystemLockSyncDone()
+                }
+            }
         }
         observeConfig()
         observeLiveActivity()
@@ -745,6 +753,23 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(showLockScreen = false) }
     }
 
+    fun openLockNotification(item: LockScreenNotification) {
+        val opened = SystemActivityMonitor.openNotification(getApplication(), item.key, item.packageName)
+        if (opened) {
+            _uiState.update { it.copy(showLockScreen = false) }
+        } else {
+            showBanner("Unable to open ${item.appName}")
+        }
+    }
+
+    fun dismissLockNotification(key: String) {
+        SystemActivityMonitor.dismissNotification(key)
+    }
+
+    fun clearAllLockNotifications() {
+        SystemActivityMonitor.clearAllClearableNotifications()
+    }
+
     fun openAddWidgetDialog(existing: CustomPhotoWidget? = null, targetPageIndex: Int = 0) {
         val resolvedPage = existing?.pageIndex ?: targetPageIndex.coerceAtLeast(0)
         _uiState.update {
@@ -1066,6 +1091,66 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val ok = appsRepo.applyToSystemWallpaper(resId, filePath)
             showBanner(if (ok) "Applied to phone system wallpaper" else "Unable to update system wallpaper")
+        }
+    }
+
+    fun syncLockWallpaperToSystem(cfgOverride: LauncherConfig? = null, silent: Boolean = false) {
+        val cfg = cfgOverride ?: _uiState.value.config
+        val (resId, filePath) = resolveLockWallpaperSource(cfg)
+        viewModelScope.launch {
+            val ok = appsRepo.applyToSystemLockWallpaper(resId, filePath)
+            if (!silent) {
+                showBanner(if (ok) "Lock screen applied to phone (FLAG_LOCK)" else "Unable to update phone lock screen")
+            }
+        }
+    }
+
+    private fun resolveLockWallpaperSource(cfg: LauncherConfig): Pair<Int?, String?> {
+        return when (cfg.lockWallpaperPreset) {
+            LockWallpaperPreset.ANGEL_ASCENSION -> R.drawable.img_lock_angel_ascension to null
+            LockWallpaperPreset.MATCH_HOME -> {
+                if (cfg.wallpaperPreset == WallpaperPreset.CUSTOM_PHOTO) {
+                    null to cfg.customWallpaperPath
+                } else {
+                    val homeRes = when (cfg.wallpaperPreset) {
+                        WallpaperPreset.SEPIA_RENAISSANCE -> R.drawable.img_wallpaper_sepia_renaissance
+                        WallpaperPreset.CRIMSON_VELVET -> R.drawable.img_wallpaper_crimson_velvet
+                        WallpaperPreset.OCHRE_FRESCO -> R.drawable.img_wallpaper_ochre_fresco
+                        WallpaperPreset.AURORA_GLASS -> R.drawable.img_wallpaper_aurora_glass
+                        WallpaperPreset.OBSIDIAN_PRISM -> R.drawable.img_wallpaper_obsidian_prism
+                        WallpaperPreset.SOLAR_SILK -> R.drawable.img_wallpaper_solar_silk
+                        WallpaperPreset.CUSTOM_PHOTO -> R.drawable.img_lock_angel_ascension
+                    }
+                    homeRes to null
+                }
+            }
+            LockWallpaperPreset.AURORA_GLASS -> R.drawable.img_wallpaper_aurora_glass to null
+            LockWallpaperPreset.OBSIDIAN_PRISM -> R.drawable.img_wallpaper_obsidian_prism to null
+            LockWallpaperPreset.SEPIA_RENAISSANCE -> R.drawable.img_wallpaper_sepia_renaissance to null
+            LockWallpaperPreset.CRIMSON_VELVET -> R.drawable.img_wallpaper_crimson_velvet to null
+            LockWallpaperPreset.OCHRE_FRESCO -> R.drawable.img_wallpaper_ochre_fresco to null
+            LockWallpaperPreset.CUSTOM_PHOTO -> {
+                if (!cfg.customLockWallpaperPath.isNullOrBlank()) null to cfg.customLockWallpaperPath
+                else R.drawable.img_lock_angel_ascension to null
+            }
+        }
+    }
+
+    fun onCustomLockWallpaperPicked(uri: Uri) {
+        viewModelScope.launch {
+            val savedPath = appsRepo.persistPickedLockWallpaper(uri)
+            if (savedPath != null) {
+                prefsRepo.updateConfig {
+                    it.copy(
+                        lockWallpaperPreset = LockWallpaperPreset.CUSTOM_PHOTO,
+                        customLockWallpaperPath = savedPath
+                    )
+                }
+                appsRepo.applyToSystemLockWallpaper(null, savedPath)
+                showBanner("Lock screen photo updated")
+            } else {
+                showBanner("Could not load selected image")
+            }
         }
     }
 

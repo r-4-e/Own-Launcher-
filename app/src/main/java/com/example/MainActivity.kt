@@ -399,6 +399,8 @@ class MainActivity : ComponentActivity() {
                                 onSetAlwaysOnOverlay = viewModel::setAlwaysOnOverlay,
                                 onOpenNotificationAccess = viewModel::openNotificationAccessSettings,
                                 onSyncSystemWallpaper = viewModel::syncCurrentWallpaperToSystem,
+                                onSyncLockWallpaper = { viewModel.syncLockWallpaperToSystem(silent = false) },
+                                onCustomLockPhotoPicked = viewModel::onCustomLockWallpaperPicked,
                                 onRebuildFolders = viewModel::rebuildHomeFolders,
                                 onScatterAllApps = viewModel::scatterAllAppsOnHome,
                                 onUnhideApp = viewModel::toggleHideApp,
@@ -523,7 +525,23 @@ class MainActivity : ComponentActivity() {
                                 uiState = uiState,
                                 onUnlock = viewModel::unlockScreen,
                                 onToggleTorch = viewModel::toggleTorch,
-                                onOpenCamera = viewModel::openCamera
+                                onOpenCamera = viewModel::openCamera,
+                                onUpdateConfig = viewModel::updateConfig,
+                                onCustomLockPhotoPicked = viewModel::onCustomLockWallpaperPicked,
+                                onSyncLockToSystem = { viewModel.syncLockWallpaperToSystem(silent = false) },
+                                onOpenNotification = viewModel::openLockNotification,
+                                onDismissNotification = viewModel::dismissLockNotification,
+                                onClearAllNotifications = viewModel::clearAllLockNotifications,
+                                onOpenNotificationAccess = viewModel::openNotificationAccessSettings,
+                                onToggleMediaPlay = viewModel::toggleMediaPlay,
+                                onSkipMedia = viewModel::skipTrack,
+                                onPreviousMedia = viewModel::previousTrack,
+                                onOpenMediaSourceApp = { pkg ->
+                                    uiState.allApps.find { it.packageName == pkg }?.let { app ->
+                                        viewModel.launchApp(app)
+                                        viewModel.unlockScreen()
+                                    }
+                                }
                             )
                         }
 

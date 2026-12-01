@@ -299,14 +299,49 @@ class InstalledAppsRepository(private val context: Context) {
     suspend fun applyToSystemWallpaper(resId: Int?, filePath: String?): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             val wm = WallpaperManager.getInstance(context)
-            val bitmap = when {
-                !filePath.isNullOrBlank() && File(filePath).exists() -> BitmapFactory.decodeFile(filePath)
-                resId != null -> BitmapFactory.decodeResource(context.resources, resId)
-                else -> null
-            } ?: return@withContext false
+            val bitmap = decodeWallpaperBitmap(resId, filePath) ?: return@withContext false
             wm.setBitmap(bitmap)
+            bitmap.recycle()
             true
         }.getOrDefault(false)
+    }
+
+    suspend fun applyToSystemLockWallpaper(resId: Int?, filePath: String?): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val wm = WallpaperManager.getInstance(context)
+            val bitmap = decodeWallpaperBitmap(resId, filePath) ?: return@withContext false
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+                wm.setBitmap(bitmap, null, true, WallpaperManager.FLAG_LOCK)
+            } else {
+                wm.setBitmap(bitmap)
+            }
+            bitmap.recycle()
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun decodeWallpaperBitmap(resId: Int?, filePath: String?): Bitmap? {
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        when {
+            !filePath.isNullOrBlank() && File(filePath).exists() -> BitmapFactory.decodeFile(filePath, opts)
+            resId != null -> BitmapFactory.decodeResource(context.resources, resId, opts)
+            else -> return null
+        }
+        val maxEdge = 2200
+        var sample = 1
+        if (opts.outWidth > maxEdge || opts.outHeight > maxEdge) {
+            val halfW = opts.outWidth / 2
+            val halfH = opts.outHeight / 2
+            while ((halfW / sample) >= maxEdge || (halfH / sample) >= maxEdge) {
+                sample *= 2
+            }
+        }
+        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+        return when {
+            !filePath.isNullOrBlank() && File(filePath).exists() -> BitmapFactory.decodeFile(filePath, decodeOpts)
+            resId != null -> BitmapFactory.decodeResource(context.resources, resId, decodeOpts)
+            else -> null
+        }
     }
 
     suspend fun extractWallpaperPalette(resId: Int?, filePath: String?): Pair<Long, Long>? = withContext(Dispatchers.IO) {
@@ -467,6 +502,9 @@ class InstalledAppsRepository(private val context: Context) {
 
     suspend fun persistPickedWallpaper(uri: Uri): String? =
         persistPickedImage(uri, "custom_wallpaper_", replaceExistingPrefix = true)
+
+    suspend fun persistPickedLockWallpaper(uri: Uri): String? =
+        persistPickedImage(uri, "custom_lock_wallpaper_", replaceExistingPrefix = true)
 
     suspend fun persistPickedImage(
         uri: Uri,

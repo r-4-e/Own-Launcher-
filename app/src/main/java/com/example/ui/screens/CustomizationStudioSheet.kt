@@ -88,6 +88,8 @@ import com.example.model.IconSizeOption
 import com.example.model.IconVisualStyle
 import com.example.model.LauncherConfig
 import com.example.model.LauncherUiState
+import com.example.model.LockNotificationStyle
+import com.example.model.LockWallpaperPreset
 import com.example.model.OsBlendPreset
 import com.example.model.PhotoWidgetFrameStyle
 import com.example.model.StudioTab
@@ -128,6 +130,8 @@ fun CustomizationStudioSheet(
     onSetAlwaysOnOverlay: (Boolean) -> Unit,
     onOpenNotificationAccess: () -> Unit,
     onSyncSystemWallpaper: () -> Unit,
+    onSyncLockWallpaper: () -> Unit = {},
+    onCustomLockPhotoPicked: (Uri) -> Unit = {},
     onRebuildFolders: () -> Unit,
     onScatterAllApps: () -> Unit = {},
     onUnhideApp: (AppEntry) -> Unit,
@@ -150,6 +154,12 @@ fun CustomizationStudioSheet(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) onCustomWidgetPhotoPicked(uri)
+    }
+
+    val lockPhotoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) onCustomLockPhotoPicked(uri)
     }
 
     Box(
@@ -1043,7 +1053,89 @@ fun CustomizationStudioSheet(
                                 ) {
                                     Icon(Icons.Rounded.Lock, null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.size(8.dp))
-                                    Text("Preview iOS 26 Lock Screen")
+                                    Text("Preview iOS 26 Dynamic Lock Screen")
+                                }
+                            }
+                        }
+
+                        item {
+                            StudioSectionCard(config = config, title = "iOS 26 Dynamic Lock Screen") {
+                                Text("Lock Screen Wallpaper", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    LockWallpaperPreset.entries.filter { it != LockWallpaperPreset.CUSTOM_PHOTO }.forEach { preset ->
+                                        FilterChip(
+                                            selected = config.lockWallpaperPreset == preset,
+                                            onClick = { onUpdateConfig { it.copy(lockWallpaperPreset = preset) } },
+                                            label = { Text(preset.title) },
+                                            shape = CircleShape
+                                        )
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            lockPhotoPickerLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                            )
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Rounded.AddPhotoAlternate, null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.size(6.dp))
+                                        Text("Lock Photo")
+                                    }
+                                    FilledTonalButton(
+                                        onClick = onSyncLockWallpaper,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Rounded.Wallpaper, null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.size(6.dp))
+                                        Text("Set Phone Lock")
+                                    }
+                                }
+                                StudioSliderRow(
+                                    label = "Liquid Glass Clock Stretch",
+                                    valueText = String.format(java.util.Locale.US, "%.2fx", config.lockClockScale),
+                                    value = config.lockClockScale,
+                                    range = 1.00f..1.75f,
+                                    onValueChange = { sc -> onUpdateConfig { it.copy(lockClockScale = sc) } }
+                                )
+                                StudioToggleRow(
+                                    title = "Foreground Depth Effect",
+                                    subtitle = "Layer foreground subject over lower stretched digits",
+                                    checked = config.lockDepthEffect,
+                                    onCheckedChange = { c -> onUpdateConfig { it.copy(lockDepthEffect = c) } }
+                                )
+                                StudioToggleRow(
+                                    title = "Top Weather & Date Capsule",
+                                    subtitle = "Show weather conditions alongside date above clock",
+                                    checked = config.lockShowTopWidget,
+                                    onCheckedChange = { c -> onUpdateConfig { it.copy(lockShowTopWidget = c) } }
+                                )
+                                StudioToggleRow(
+                                    title = "Circular Lock Widgets",
+                                    subtitle = "Show Weather, Focus, and Battery glass rings",
+                                    checked = config.lockShowBottomWidgets,
+                                    onCheckedChange = { c -> onUpdateConfig { it.copy(lockShowBottomWidgets = c) } }
+                                )
+                                Text("Lock Notifications Style", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    LockNotificationStyle.entries.forEach { nStyle ->
+                                        FilterChip(
+                                            selected = config.lockNotificationStyle == nStyle,
+                                            onClick = { onUpdateConfig { it.copy(lockNotificationStyle = nStyle) } },
+                                            label = { Text(nStyle.title) },
+                                            shape = CircleShape
+                                        )
+                                    }
+                                }
+                                if (!uiState.liveActivity.hasNotificationAccess) {
+                                    OutlinedButton(
+                                        onClick = onOpenNotificationAccess,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("Enable Notification Access for Live Alerts")
+                                    }
                                 }
                             }
                         }

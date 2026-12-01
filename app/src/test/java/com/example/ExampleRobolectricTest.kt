@@ -219,4 +219,58 @@ class ExampleRobolectricTest {
     assertTrue(vm.uiState.value.config.homeFolders.isEmpty())
     assertFalse(vm.uiState.value.config.autoGroupHomeFolders)
   }
+
+  @Test
+  @Suppress("DEPRECATION")
+  fun `lock screen notifications extract titles texts and support dismiss and clear`() {
+    val app = ApplicationProvider.getApplicationContext<Application>()
+    val user = android.os.Process.myUserHandle()
+    val msgNotif = android.app.Notification.Builder(app, "chat")
+      .setContentTitle("Elena")
+      .setContentText("Meet at 7 PM?")
+      .build()
+    val mailNotif = android.app.Notification.Builder(app, "mail")
+      .setContentTitle("Work Digest")
+      .setContentText("3 new updates")
+      .build()
+
+    val sbns = arrayOf(
+      android.service.notification.StatusBarNotification(
+        "com.whatsapp", "com.whatsapp", 11, null, 1001, 0, 0,
+        msgNotif, user, 2000L
+      ),
+      android.service.notification.StatusBarNotification(
+        "com.google.android.gm", "com.google.android.gm", 12, null, 1002, 0, 0,
+        mailNotif, user, 3000L
+      )
+    )
+
+    SystemActivityMonitor.updateFromNotifications(app, sbns)
+    SystemActivityMonitor.pollDeviceAudioAndCallState(app)
+
+    val list = SystemActivityMonitor.activity.value.notifications
+    assertEquals(2, list.size)
+    assertEquals("Work Digest", list[0].title)
+    assertEquals("Elena", list[1].title)
+    assertEquals("Meet at 7 PM?", list[1].text)
+
+    SystemActivityMonitor.dismissNotification(list[0].key)
+    assertEquals(1, SystemActivityMonitor.activity.value.notifications.size)
+
+    SystemActivityMonitor.clearAllClearableNotifications()
+    assertTrue(SystemActivityMonitor.activity.value.notifications.isEmpty())
+  }
+
+  @Test
+  fun `lock screen defaults hardcore to Ascension Angel with Depth Effect enabled`() {
+    val app = ApplicationProvider.getApplicationContext<Application>()
+    val vm = LauncherViewModel(app)
+
+    awaitCondition { !vm.uiState.value.isLoadingApps || vm.uiState.value.config.lockDepthEffect }
+
+    val cfg = vm.uiState.value.config
+    assertEquals(com.example.model.LockWallpaperPreset.ANGEL_ASCENSION, cfg.lockWallpaperPreset)
+    assertTrue(cfg.lockDepthEffect)
+    assertTrue(cfg.lockClockScale >= 1.3f)
+  }
 }
