@@ -405,6 +405,11 @@ class MainActivity : ComponentActivity() {
                                 onScatterAllApps = viewModel::scatterAllAppsOnHome,
                                 onUnhideApp = viewModel::toggleHideApp,
                                 onOpenLockScreen = viewModel::openLockScreen,
+                                onSetDefaultLockScreen = viewModel::setDefaultLockScreen,
+                                onOpenSecuritySettings = viewModel::openSecurityLockSettings,
+                                onSetLockPasscode = viewModel::setLockPasscode,
+                                onDisableLockPasscode = viewModel::disableLockPasscode,
+                                onSetLockFingerprint = viewModel::setLockFingerprintEnabled,
                                 onOpenDefaultLauncher = requestDefaultLauncher,
                                 onDismiss = viewModel::dismissAllOverlays
                             )
@@ -412,8 +417,11 @@ class MainActivity : ComponentActivity() {
 
                         AnimatedVisibility(
                             visible = uiState.expandedFolder != null,
-                            enter = fadeIn() + scaleIn(initialScale = 0.92f),
-                            exit = fadeOut() + scaleOut(targetScale = 0.92f)
+                            enter = fadeIn(tween(180)) + scaleIn(
+                                initialScale = 0.90f,
+                                animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMedium)
+                            ),
+                            exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.92f)
                         ) {
                             uiState.expandedFolder?.let { folder ->
                                 FolderOverlayDialog(
@@ -518,12 +526,16 @@ class MainActivity : ComponentActivity() {
 
                         AnimatedVisibility(
                             visible = uiState.showLockScreen,
-                            enter = fadeIn(),
-                            exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut()
+                            enter = fadeIn(tween(160)),
+                            exit = slideOutVertically(
+                                targetOffsetY = { -it },
+                                animationSpec = spring(dampingRatio = 0.90f, stiffness = Spring.StiffnessMediumLow)
+                            ) + fadeOut(tween(180))
                         ) {
                             IosLockScreenOverlay(
                                 uiState = uiState,
                                 onUnlock = viewModel::unlockScreen,
+                                onVerifyPasscode = viewModel::verifyLockPasscode,
                                 onToggleTorch = viewModel::toggleTorch,
                                 onOpenCamera = viewModel::openCamera,
                                 onUpdateConfig = viewModel::updateConfig,

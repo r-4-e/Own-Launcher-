@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
+import android.util.LruCache
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
@@ -38,18 +39,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SpeakerGroup
-import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -101,11 +104,40 @@ import com.example.ui.theme.SpaceGroteskFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+
+private object LockDepthMaskLruCache {
+    private val cache = LruCache<String, ImageBitmap>(4)
+
+    fun key(resId: Int?, filePath: String?, isAngel: Boolean): String =
+        "${resId ?: 0}|${filePath.orEmpty()}|$isAngel"
+
+    fun get(key: String): ImageBitmap? = cache.get(key)
+
+    fun put(key: String, bmp: ImageBitmap) {
+        cache.put(key, bmp)
+    }
+}
+
+fun warmLockDepthCutoutCache(context: Context, config: LauncherConfig) {
+    if (!config.lockDepthEffect) return
+    val (resId, filePath) = resolveLockWallpaperSource(config)
+    val isAngel = config.lockWallpaperPreset == LockWallpaperPreset.ANGEL_ASCENSION
+    val cacheKey = LockDepthMaskLruCache.key(resId, filePath, isAngel)
+    if (LockDepthMaskLruCache.get(cacheKey) != null) return
+    buildDepthForegroundCutout(
+        context = context,
+        resId = resId,
+        filePath = filePath,
+        isAngelPreset = isAngel
+    )?.let { LockDepthMaskLruCache.put(cacheKey, it) }
+}
 
 /**
  * Resolves the drawable resource or custom file path for the configured lock-screen wallpaper.
@@ -160,23 +192,29 @@ fun rememberLockDepthCutoutBitmap(
     ) {
         resolveLockWallpaperSource(config)
     }
+    val isAngel = config.lockWallpaperPreset == LockWallpaperPreset.ANGEL_ASCENSION
+    val cacheKey = remember(resId, filePath, isAngel) {
+        LockDepthMaskLruCache.key(resId, filePath, isAngel)
+    }
+    val preCached = remember(enabled, cacheKey) {
+        if (enabled) LockDepthMaskLruCache.get(cacheKey) else null
+    }
 
     val cutout by produceState<ImageBitmap?>(
-        initialValue = null,
+        initialValue = preCached,
         key1 = enabled,
-        key2 = resId,
-        key3 = filePath
+        key2 = cacheKey
     ) {
         value = if (!enabled) {
             null
         } else {
-            withContext(Dispatchers.Default) {
+            LockDepthMaskLruCache.get(cacheKey) ?: withContext(Dispatchers.Default) {
                 buildDepthForegroundCutout(
                     context = context,
                     resId = resId,
                     filePath = filePath,
-                    isAngelPreset = config.lockWallpaperPreset == LockWallpaperPreset.ANGEL_ASCENSION
-                )
+                    isAngelPreset = isAngel
+                )?.also { LockDepthMaskLruCache.put(cacheKey, it) }
             }
         }
     }
@@ -196,7 +234,7 @@ private fun buildDepthForegroundCutout(
             resId != null -> BitmapFactory.decodeResource(context.resources, resId, opts)
             else -> return null
         }
-        val maxEdge = 640
+        val maxEdge = 420
         var sample = 1
         while (opts.outWidth / (sample * 2) >= maxEdge || opts.outHeight / (sample * 2) >= maxEdge) {
             sample *= 2
@@ -300,16 +338,17 @@ fun LiquidGlassLockClock(
     clockScale: Float,
     tintColor: Color,
     showTopWidget: Boolean,
-    weatherSummary: String,
+    topBadgeText: String,
+    isSecured: Boolean = false,
     isCustomizing: Boolean,
     onClockScaleChange: (Float) -> Unit,
     onDateWidgetClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val safeScale = clockScale.coerceIn(1.00f, 1.75f)
+    val safeScale = clockScale.coerceIn(1.00f, 2.10f)
     val animatedScale by animateFloatAsState(
         targetValue = safeScale,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium),
+        animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
         label = "lockClockScale"
     )
     val density = LocalDensity.current
@@ -318,6 +357,17 @@ fun LiquidGlassLockClock(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        if (isSecured && !isCustomizing) {
+            Icon(
+                imageVector = Icons.Rounded.Lock,
+                contentDescription = "Locked",
+                tint = Color.White.copy(alpha = 0.90f),
+                modifier = Modifier
+                    .padding(bottom = 4.dp)
+                    .size(16.dp)
+            )
+        }
+
         if (showTopWidget) {
             val topCapsuleMod = Modifier
                 .then(
@@ -347,21 +397,17 @@ fun LiquidGlassLockClock(
                         color = Color.White.copy(alpha = 0.94f)
                     )
                 )
-                Icon(
-                    imageVector = Icons.Rounded.WbSunny,
-                    contentDescription = "Weather",
-                    tint = Color(0xFFFDE047),
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = weatherSummary,
-                    style = TextStyle(
-                        fontFamily = PlusJakartaSansFamily,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 16.sp,
-                        color = Color.White.copy(alpha = 0.88f)
+                if (topBadgeText.isNotBlank()) {
+                    Text(
+                        text = "• $topBadgeText",
+                        style = TextStyle(
+                            fontFamily = PlusJakartaSansFamily,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 16.sp,
+                            color = Color.White.copy(alpha = 0.88f)
+                        )
                     )
-                )
+                }
             }
         } else {
             Text(
@@ -369,18 +415,21 @@ fun LiquidGlassLockClock(
                 style = TextStyle(
                     fontFamily = PlusJakartaSansFamily,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 18.sp,
-                    color = Color.White.copy(alpha = 0.92f)
-                )
+                    fontSize = 19.sp,
+                    color = Color.White.copy(alpha = 0.94f)
+                ),
+                modifier = Modifier.clickable(enabled = onDateWidgetClick != null) {
+                    onDateWidgetClick?.invoke()
+                }
             )
         }
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        val baseHeightDp = (104f * animatedScale).dp
+        val baseHeightDp = (118f * animatedScale).dp
         val clockBoxModifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp)
+            .padding(horizontal = 10.dp)
             .height(baseHeightDp)
             .then(
                 if (isCustomizing) {
@@ -404,19 +453,19 @@ fun LiquidGlassLockClock(
                 TextStyle(
                     fontFamily = SpaceGroteskFamily,
                     fontWeight = FontWeight.Medium,
-                    fontSize = 112.sp,
-                    lineHeight = 112.sp,
-                    letterSpacing = (-5).sp
+                    fontSize = 132.sp,
+                    lineHeight = 128.sp,
+                    letterSpacing = (-6).sp
                 )
             }
 
             val glassFillBrush = remember(tintColor) {
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.56f),
-                        tintColor.copy(alpha = 0.24f),
-                        Color.White.copy(alpha = 0.16f),
-                        Color.White.copy(alpha = 0.44f)
+                        Color.White.copy(alpha = 0.54f),
+                        tintColor.copy(alpha = 0.22f),
+                        Color.White.copy(alpha = 0.14f),
+                        Color.White.copy(alpha = 0.42f)
                     )
                 )
             }
@@ -424,37 +473,34 @@ fun LiquidGlassLockClock(
             val glassStrokeBrush = remember(tintColor) {
                 Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.92f),
-                        tintColor.copy(alpha = 0.52f),
-                        Color.White.copy(alpha = 0.30f),
-                        Color.White.copy(alpha = 0.82f)
+                        Color.White.copy(alpha = 0.95f),
+                        tintColor.copy(alpha = 0.54f),
+                        Color.White.copy(alpha = 0.34f),
+                        Color.White.copy(alpha = 0.88f)
                     )
                 )
             }
 
             Box(
                 modifier = Modifier.graphicsLayer {
-                    scaleX = 0.72f
+                    scaleX = 0.65f
                     scaleY = animatedScale
                 },
                 contentAlignment = Alignment.Center
             ) {
-                // Soft depth ambient shadow underneath
                 Text(
                     text = timeText,
                     maxLines = 1,
                     softWrap = false,
-                    style = digitBaseStyle.copy(color = Color.Black.copy(alpha = 0.22f)),
+                    style = digitBaseStyle.copy(color = Color.Black.copy(alpha = 0.18f)),
                     modifier = Modifier.offset(y = 2.dp)
                 )
-                // Translucent Liquid Glass body refraction
                 Text(
                     text = timeText,
                     maxLines = 1,
                     softWrap = false,
                     style = digitBaseStyle.copy(brush = glassFillBrush)
                 )
-                // Crisp specular glass rim
                 Text(
                     text = timeText,
                     maxLines = 1,
@@ -462,7 +508,7 @@ fun LiquidGlassLockClock(
                     style = digitBaseStyle.copy(
                         brush = glassStrokeBrush,
                         drawStyle = Stroke(
-                            width = with(density) { 1.4.dp.toPx() },
+                            width = with(density) { 1.6.dp.toPx() },
                             join = StrokeJoin.Round
                         )
                     )
@@ -479,7 +525,7 @@ fun LiquidGlassLockClock(
                         .pointerInput(Unit) {
                             detectDragGestures { change, dragAmount ->
                                 change.consume()
-                                liveScale = (liveScale + dragAmount.y / 210f).coerceIn(1.00f, 1.75f)
+                                liveScale = (liveScale + dragAmount.y / 200f).coerceIn(1.00f, 2.10f)
                                 onClockScaleChange(liveScale)
                             }
                         }
@@ -507,17 +553,21 @@ fun LiquidGlassLockClock(
 }
 
 /**
- * Circular glass widget rings displayed beneath the subject/depth band (matching reference #5).
+ * Optional circular glass telemetry rings shown only when enabled by the user in Customize mode.
  */
 @Composable
 fun LockScreenComplicationsRow(
     batteryPercent: Int,
     isCharging: Boolean,
-    focusMode: FocusMode,
-    weatherTemp: String = "19°",
+    storageUsedGb: Float,
+    storageTotalGb: Float,
     isCustomizing: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val dateBadge = remember { SimpleDateFormat("MMM d", Locale.getDefault()).format(Date()) }
+    val storageFreeGb = (storageTotalGb - storageUsedGb).coerceAtLeast(0f)
+    val storageFrac = (storageUsedGb / storageTotalGb.coerceAtLeast(1f)).coerceIn(0.05f, 1f)
+
     Row(
         modifier = modifier
             .then(
@@ -533,31 +583,26 @@ fun LockScreenComplicationsRow(
         horizontalArrangement = Arrangement.spacedBy(18.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // 1. Weather Ring
-        ComplicationRing(
-            progress = 0.76f,
-            ringColor = Color(0xFF38BDF8),
-            topIcon = Icons.Rounded.WbSunny,
-            label = weatherTemp
-        )
-        // 2. Focus / UV Ring
-        ComplicationRing(
-            progress = when (focusMode) {
-                FocusMode.PERSONAL -> 0.45f
-                FocusMode.WORK -> 0.72f
-                FocusMode.DEEP_FOCUS -> 0.92f
-                FocusMode.SLEEP -> 0.25f
-            },
-            ringColor = Color(0xFFFBBF24),
-            topIcon = null,
-            label = focusMode.title.take(4)
-        )
-        // 3. Live Battery Ring
+        // 1. Live Battery Ring
         ComplicationRing(
             progress = (batteryPercent / 100f).coerceIn(0.05f, 1f),
             ringColor = if (isCharging) Color(0xFF34D399) else Color.White,
             topIcon = if (isCharging) Icons.Rounded.BatteryChargingFull else null,
             label = "$batteryPercent%"
+        )
+        // 2. Day / Date Ring
+        ComplicationRing(
+            progress = 0.72f,
+            ringColor = Color(0xFF38BDF8),
+            topIcon = Icons.Rounded.CalendarToday,
+            label = dateBadge
+        )
+        // 3. Device Free Storage Ring
+        ComplicationRing(
+            progress = storageFrac,
+            ringColor = Color(0xFFFBBF24),
+            topIcon = Icons.Rounded.Storage,
+            label = "${storageFreeGb.toInt()}G"
         )
     }
 }

@@ -298,9 +298,16 @@ object SystemActivityMonitor {
             val playingController = controllers.firstOrNull {
                 it.playbackState?.state == PlaybackState.STATE_PLAYING
             } ?: controllers.firstOrNull {
-                it.playbackState?.state == PlaybackState.STATE_BUFFERING ||
-                    it.playbackState?.state == PlaybackState.STATE_PAUSED
-            } ?: controllers.firstOrNull()
+                it.playbackState?.state == PlaybackState.STATE_BUFFERING
+            } ?: controllers.firstOrNull { controller ->
+                if (controller.playbackState?.state != PlaybackState.STATE_PAUSED) return@firstOrNull false
+                val meta = controller.metadata
+                val hasTitle = !(meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
+                    ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)).isNullOrBlank()
+                val hasArtist = !(meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+                    ?: meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)).isNullOrBlank()
+                hasTitle || hasArtist
+            }
 
             activeMediaControllerRef = playingController?.let { WeakReference(it) }
             if (playingController != null) {
@@ -359,7 +366,6 @@ object SystemActivityMonitor {
             audioMode == AudioManager.MODE_RINGTONE
 
         var activeCall = lastNotificationCallActive || isAudioCall
-        var activeMusicPlayback = am?.isMusicActive == true
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && am != null) {
             runCatching {
@@ -370,11 +376,6 @@ object SystemActivityMonitor {
                         usage == android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING
                     ) {
                         activeCall = true
-                    }
-                    if (usage == android.media.AudioAttributes.USAGE_MEDIA ||
-                        usage == android.media.AudioAttributes.USAGE_GAME
-                    ) {
-                        activeMusicPlayback = true
                     }
                 }
             }
@@ -398,22 +399,32 @@ object SystemActivityMonitor {
             else -> "Active Call"
         }
 
-        val effectivePlaying = lastSessionPlaying || activeMusicPlayback
-        val hasSession = activeMediaControllerRef?.get() != null || effectivePlaying
+        val controller = activeMediaControllerRef?.get()
+        val controllerState = controller?.playbackState?.state
+        val isControllerActivelyPlaying = controllerState == PlaybackState.STATE_PLAYING ||
+            controllerState == PlaybackState.STATE_BUFFERING
+        val hasPausedMetadataSession = controllerState == PlaybackState.STATE_PAUSED &&
+            (lastSessionTitle.isNotBlank() || lastSessionArtist.isNotBlank())
+
+        // Only fall back to AudioManager.isMusicActive when Notification Access hasn't been granted yet,
+        // because with Notification Access we inspect actual active MediaControllers.
+        val audioMusicFallback = !notifGranted && (am?.isMusicActive == true)
+        val effectivePlaying = isControllerActivelyPlaying || audioMusicFallback
+        val hasSession = isControllerActivelyPlaying || hasPausedMetadataSession || audioMusicFallback
 
         val resolvedTitle = when {
+            !hasSession -> ""
             lastSessionTitle.isNotBlank() -> lastSessionTitle
-            effectivePlaying -> "Now Playing"
+            effectivePlaying -> resolveAppLabel(context, lastSessionPackage ?: "Music").ifBlank { "Music Playing" }
             else -> ""
         }
         val resolvedArtist = when {
+            !hasSession -> ""
             lastSessionArtist.isNotBlank() -> lastSessionArtist
-            effectivePlaying && notifGranted -> "Media Audio"
-            effectivePlaying -> "System Audio Active"
             else -> ""
         }
 
-        val computedPosition = if (lastSessionPlaying && lastSessionUpdateTimeMs > 0L) {
+        val computedPosition = if (isControllerActivelyPlaying && lastSessionUpdateTimeMs > 0L) {
             val delta = (SystemClock.elapsedRealtime() - lastSessionUpdateTimeMs).coerceAtLeast(0L)
             val advanced = lastSessionPositionMs + (delta * lastSessionPlaybackSpeed).toLong()
             if (lastSessionDurationMs > 0L) advanced.coerceAtMost(lastSessionDurationMs) else advanced

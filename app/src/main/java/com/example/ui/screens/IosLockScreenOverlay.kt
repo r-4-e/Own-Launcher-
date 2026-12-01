@@ -96,6 +96,7 @@ import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.LockScreenComplicationsRow
 import com.example.ui.components.LockScreenMediaPlayerCard
 import com.example.ui.components.LockScreenNotificationStack
+import com.example.ui.components.LockScreenPasscodeOverlay
 import com.example.ui.components.rememberLockDepthCutoutBitmap
 import com.example.ui.components.resolveLockWallpaperSource
 import kotlinx.coroutines.delay
@@ -110,6 +111,7 @@ import kotlin.math.roundToInt
 fun IosLockScreenOverlay(
     uiState: LauncherUiState,
     onUnlock: () -> Unit,
+    onVerifyPasscode: (String) -> Boolean = { true },
     onToggleTorch: () -> Unit,
     onOpenCamera: () -> Unit,
     onUpdateConfig: ((LauncherConfig) -> LauncherConfig) -> Unit = {},
@@ -154,6 +156,18 @@ fun IosLockScreenOverlay(
     var draftBottomWidgets by remember(config.lockShowBottomWidgets, isCustomizing) { mutableStateOf(config.lockShowBottomWidgets) }
     var draftNotifStyle by remember(config.lockNotificationStyle, isCustomizing) { mutableStateOf(config.lockNotificationStyle) }
     var notificationsExpanded by remember { mutableStateOf(false) }
+    var showSecurityPrompt by remember { mutableStateOf(false) }
+    var pendingUnlockedAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    val hasLockSecurity = config.lockPasscodeEnabled || config.lockFingerprintEnabled
+    fun requestUnlock(afterUnlock: () -> Unit = onUnlock) {
+        if (hasLockSecurity) {
+            pendingUnlockedAction = afterUnlock
+            showSecurityPrompt = true
+        } else {
+            afterUnlock()
+        }
+    }
 
     val effectiveScale = if (isCustomizing) draftScale else config.lockClockScale
     val effectiveDepth = if (isCustomizing) draftDepth else config.lockDepthEffect
@@ -170,14 +184,14 @@ fun IosLockScreenOverlay(
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     val animatedOffsetY by animateFloatAsState(
         targetValue = dragOffsetY,
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+        animationSpec = spring(dampingRatio = 0.84f, stiffness = 460f),
         label = "lockDrag"
     )
     val unlockProgress = (-animatedOffsetY / 360f).coerceIn(0f, 1f)
 
     val depthCutout = rememberLockDepthCutoutBitmap(
         config = config,
-        enabled = effectiveDepth && !notificationsExpanded
+        enabled = effectiveDepth && !notificationsExpanded && !showSecurityPrompt
     )
 
     val clockTintColor = when (config.lockWallpaperPreset) {
@@ -188,22 +202,24 @@ fun IosLockScreenOverlay(
         else -> MaterialTheme.colorScheme.primary
     }
 
-    val mediaActive = liveActivity.hasActiveMediaSession || liveActivity.isMusicPlaying || uiState.timerState.mediaPlaying
+    val hasRealMedia = liveActivity.hasActiveMediaSession &&
+        (liveActivity.isMusicPlaying || liveActivity.musicTitle.isNotBlank())
+    val mediaActive = hasRealMedia || uiState.timerState.mediaPlaying
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .offset { IntOffset(0, animatedOffsetY.roundToInt()) }
             .graphicsLayer { alpha = 1f - (unlockProgress * 0.45f) }
-            .pointerInput(isCustomizing) {
-                if (!isCustomizing) {
+            .pointerInput(isCustomizing, showSecurityPrompt, hasLockSecurity) {
+                if (!isCustomizing && !showSecurityPrompt) {
                     detectVerticalDragGestures(
                         onVerticalDrag = { _, dy ->
                             dragOffsetY = (dragOffsetY + dy).coerceAtMost(0f)
                         },
                         onDragEnd = {
-                            if (dragOffsetY < -140f) {
-                                onUnlock()
+                            if (dragOffsetY < -130f) {
+                                requestUnlock(onUnlock)
                             }
                             dragOffsetY = 0f
                         },
@@ -256,7 +272,7 @@ fun IosLockScreenOverlay(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = statusTop + if (isCustomizing) 54.dp else 30.dp),
+                .padding(top = statusTop + if (isCustomizing) 54.dp else 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             LiquidGlassLockClock(
@@ -265,7 +281,8 @@ fun IosLockScreenOverlay(
                 clockScale = effectiveScale,
                 tintColor = clockTintColor,
                 showTopWidget = effectiveTopWidget,
-                weatherSummary = "19°",
+                topBadgeText = if (config.activeFocusMode != FocusMode.PERSONAL) config.activeFocusMode.title else "${uiState.telemetry.batteryPercent}%",
+                isSecured = hasLockSecurity,
                 isCustomizing = isCustomizing,
                 onClockScaleChange = { draftScale = it },
                 onDateWidgetClick = if (isCustomizing) {
@@ -294,7 +311,7 @@ fun IosLockScreenOverlay(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Top bar: Normal subtle status bar vs Customize Cancel / Done pills
+            // Top bar: Customize Cancel / Done pills (no duplicate fake status bar in normal mode!)
             if (isCustomizing) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -342,58 +359,7 @@ fun IosLockScreenOverlay(
                     }
                 }
             } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Lock,
-                            contentDescription = "Locked",
-                            tint = Color.White.copy(alpha = 0.85f),
-                            modifier = Modifier.size(13.dp)
-                        )
-                        val leftLabel = if (config.activeFocusMode != FocusMode.PERSONAL) {
-                            config.activeFocusMode.title
-                        } else {
-                            "Aether"
-                        }
-                        Text(
-                            text = leftLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White.copy(alpha = 0.88f)
-                        )
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = uiState.telemetry.networkLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.85f)
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = Color.White.copy(alpha = 0.24f),
-                            modifier = Modifier.border(0.8.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-                        ) {
-                            Text(
-                                text = "${uiState.telemetry.batteryPercent}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
+                Spacer(modifier = Modifier.height(1.dp))
             }
 
             // Bottom/Lower-Middle Stack (leaves upper Angel & Clock area clean and visible)
@@ -456,7 +422,8 @@ fun IosLockScreenOverlay(
                         LockScreenComplicationsRow(
                             batteryPercent = uiState.telemetry.batteryPercent,
                             isCharging = uiState.telemetry.isCharging,
-                            focusMode = config.activeFocusMode,
+                            storageUsedGb = uiState.telemetry.storageUsedGb,
+                            storageTotalGb = uiState.telemetry.storageTotalGb,
                             isCustomizing = true
                         )
                     }
@@ -537,12 +504,13 @@ fun IosLockScreenOverlay(
                         }
                     }
                 } else {
-                    // Normal Lock Screen Mode: Circular Complications (compact) + Real Notifications + Media Player
+                    // Normal Lock Screen Mode: Circular Complications (only if enabled) + Real Notifications + Real Media Player
                     if (effectiveBottomWidgets && !notificationsExpanded) {
                         LockScreenComplicationsRow(
                             batteryPercent = uiState.telemetry.batteryPercent,
                             isCharging = uiState.telemetry.isCharging,
-                            focusMode = config.activeFocusMode
+                            storageUsedGb = uiState.telemetry.storageUsedGb,
+                            storageTotalGb = uiState.telemetry.storageTotalGb
                         )
                     }
 
@@ -553,7 +521,7 @@ fun IosLockScreenOverlay(
                         appIcons = uiState.appIcons,
                         isExpanded = notificationsExpanded,
                         onToggleExpanded = { notificationsExpanded = it },
-                        onOpenNotification = onOpenNotification,
+                        onOpenNotification = { item -> requestUnlock { onOpenNotification(item) } },
                         onDismissNotification = onDismissNotification,
                         onClearAll = onClearAllNotifications,
                         onEnableNotificationAccess = onOpenNotificationAccess
@@ -636,7 +604,7 @@ fun IosLockScreenOverlay(
                                     specularBorders = true,
                                     blendPreset = config.blendPreset,
                                     modifier = Modifier
-                                        .clickable { onUnlock() }
+                                        .clickable { requestUnlock(onUnlock) }
                                         .testTag("lock_unlock_pill")
                                 ) {
                                     Row(
@@ -682,7 +650,7 @@ fun IosLockScreenOverlay(
                     }
 
                     Surface(
-                        onClick = onOpenCamera,
+                        onClick = { requestUnlock(onOpenCamera) },
                         shape = CircleShape,
                         color = Color.Black.copy(alpha = 0.42f),
                         modifier = Modifier
@@ -700,6 +668,30 @@ fun IosLockScreenOverlay(
                     }
                 }
             }
+        }
+
+        AnimatedVisibility(
+            visible = showSecurityPrompt && hasLockSecurity && !isCustomizing,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(150))
+        ) {
+            LockScreenPasscodeOverlay(
+                passcodeEnabled = config.lockPasscodeEnabled,
+                passcodeLength = config.lockPasscodeLength,
+                fingerprintEnabled = config.lockFingerprintEnabled,
+                hapticsEnabled = config.hapticsEnabled,
+                onVerifyPasscode = onVerifyPasscode,
+                onUnlocked = {
+                    showSecurityPrompt = false
+                    val action = pendingUnlockedAction ?: onUnlock
+                    pendingUnlockedAction = null
+                    action()
+                },
+                onCancel = {
+                    showSecurityPrompt = false
+                    pendingUnlockedAction = null
+                }
+            )
         }
     }
 }

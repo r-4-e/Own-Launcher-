@@ -271,6 +271,50 @@ class ExampleRobolectricTest {
     val cfg = vm.uiState.value.config
     assertEquals(com.example.model.LockWallpaperPreset.ANGEL_ASCENSION, cfg.lockWallpaperPreset)
     assertTrue(cfg.lockDepthEffect)
-    assertTrue(cfg.lockClockScale >= 1.3f)
+    assertTrue(cfg.lockClockScale >= 1.6f)
+    assertFalse(cfg.lockShowTopWidget)
+    assertFalse(cfg.lockShowBottomWidgets)
+  }
+
+  @Test
+  fun `folders enforce 18 app maximum and passcodes verify via view model`() {
+    val app = ApplicationProvider.getApplicationContext<Application>()
+    val vm = LauncherViewModel(app)
+
+    awaitCondition { !vm.uiState.value.isLoadingApps }
+
+    val twentyTwoPackages = (1..22).map { "com.test.cap$it" }
+    vm.createFolder(name = "Paged18", packages = twentyTwoPackages, isLarge2x2 = false)
+    awaitCondition { vm.uiState.value.config.homeFolders.any { it.name == "Paged18" } }
+
+    val folder = vm.uiState.value.config.homeFolders.first { it.name == "Paged18" }
+    assertEquals(18, folder.packages.size)
+
+    vm.addAppToFolder(folder.id, "com.test.cap99")
+    awaitCondition { vm.uiState.value.statusBannerMessage != null }
+    val afterAttempt = vm.uiState.value.config.homeFolders.first { it.id == folder.id }
+    assertEquals(18, afterAttempt.packages.size)
+
+    vm.setLockPasscode("4826", 4)
+    awaitCondition { vm.uiState.value.config.lockPasscodeEnabled }
+    assertTrue(vm.verifyLockPasscode("4826"))
+    assertFalse(vm.verifyLockPasscode("9999"))
+
+    vm.disableLockPasscode()
+    awaitCondition { !vm.uiState.value.config.lockPasscodeEnabled }
+    assertFalse(vm.uiState.value.config.lockPasscodeEnabled)
+  }
+
+  @Test
+  fun `system activity monitor does not emit fake media when nothing is playing`() {
+    val app = ApplicationProvider.getApplicationContext<Application>()
+    SystemActivityMonitor.pollDeviceAudioAndCallState(app)
+
+    val live = SystemActivityMonitor.activity.value
+    assertFalse(live.hasActiveMediaSession)
+    assertFalse(live.isMusicPlaying)
+    assertEquals("", live.musicTitle)
+    assertEquals("", live.musicArtist)
   }
 }
+

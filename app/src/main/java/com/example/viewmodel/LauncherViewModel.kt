@@ -10,7 +10,10 @@ import com.example.R
 import com.example.data.InstalledAppsRepository
 import com.example.data.LauncherPreferencesRepository
 import com.example.data.SystemActivityMonitor
+import com.example.security.LockSecurityUtils
 import com.example.service.AetherFloatingOverlayService
+import com.example.service.AetherLockScreenService
+import com.example.ui.components.warmLockDepthCutoutCache
 import com.example.model.AccentTheme
 import com.example.model.AestheticThemePack
 import com.example.model.AppCategory
@@ -104,6 +107,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     SystemActivityMonitor.pollDeviceAudioAndCallState(getApplication())
                 }
                 AetherFloatingOverlayService.sync(getApplication(), _uiState.value.config.alwaysOnOverlayEnabled)
+                AetherLockScreenService.sync(getApplication(), _uiState.value.config.defaultLockScreenEnabled)
             }
         }
     }
@@ -119,6 +123,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     state.copy(config = config, allApps = updatedApps)
                 }
                 AetherFloatingOverlayService.sync(getApplication(), config.alwaysOnOverlayEnabled)
+                AetherLockScreenService.sync(getApplication(), config.defaultLockScreenEnabled)
+                if (config.lockDepthEffect) {
+                    launch(Dispatchers.Default) {
+                        warmLockDepthCutoutCache(getApplication(), config)
+                    }
+                }
                 if (!didInitialExtract && config.autoMatchWallpaperColors && config.extractedPrimaryColor == null) {
                     didInitialExtract = true
                     refreshWallpaperPalette(config)
@@ -207,7 +217,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             minCount: Int = 2,
             predicate: (AppEntry) -> Boolean
         ) {
-            val matched = remaining.filter(predicate)
+            val matched = remaining.filter(predicate).take(LockSecurityUtils.MAX_FOLDER_APPS)
             if (matched.size >= minCount) {
                 remaining.removeAll(matched.toSet())
                 folders.add(
@@ -308,7 +318,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         isLarge2x2: Boolean = false
     ) {
         val cleanName = name.trim().ifBlank { "Folder" }
-        val cleanPkgs = packages.distinct()
+        val cleanPkgs = packages.distinct().take(LockSecurityUtils.MAX_FOLDER_APPS)
         if (cleanPkgs.isEmpty()) return
         val pkgSet = cleanPkgs.toSet()
         viewModelScope.launch {
@@ -337,13 +347,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun addAppToFolder(folderId: String, packageName: String) {
         viewModelScope.launch {
             var targetName = ""
+            var folderFull = false
             prefsRepo.updateConfig { cfg ->
+                val targetFolder = cfg.homeFolders.find { it.id == folderId } ?: return@updateConfig cfg
+                if (packageName !in targetFolder.packages && targetFolder.packages.size >= LockSecurityUtils.MAX_FOLDER_APPS) {
+                    folderFull = true
+                    return@updateConfig cfg
+                }
                 val updatedFolders = cfg.homeFolders.mapNotNull { folder ->
                     when {
                         folder.id == folderId -> {
                             targetName = folder.name
                             val next = if (packageName in folder.packages) folder.packages else folder.packages + packageName
-                            folder.copy(packages = next)
+                            folder.copy(packages = next.take(LockSecurityUtils.MAX_FOLDER_APPS))
                         }
                         packageName in folder.packages -> {
                             val next = folder.packages - packageName
@@ -357,10 +373,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     pinnedHomePackages = cfg.pinnedHomePackages - packageName
                 )
             }
+            if (folderFull) {
+                _uiState.update { it.copy(contextMenuApp = null) }
+                showBanner("Folder limit is 18 apps (2 pages of 9)")
+                return@launch
+            }
             _uiState.update { state ->
                 val active = state.expandedFolder
                 val nextActive = if (active?.id == folderId && packageName !in active.packages) {
-                    active.copy(packages = active.packages + packageName)
+                    active.copy(packages = (active.packages + packageName).take(LockSecurityUtils.MAX_FOLDER_APPS))
                 } else active
                 state.copy(contextMenuApp = null, expandedFolder = nextActive)
             }
@@ -369,7 +390,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setFolderApps(folderId: String, packages: List<String>) {
-        val cleanPkgs = packages.distinct()
+        val cleanPkgs = packages.distinct().take(LockSecurityUtils.MAX_FOLDER_APPS)
         val pkgSet = cleanPkgs.toSet()
         viewModelScope.launch {
             var updatedExpanded: HomeFolder? = null
@@ -879,6 +900,74 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             ctx.startActivity(SystemActivityMonitor.buildNotificationAccessIntent())
         }
         showBanner("Enable Aether notification access for song titles & notification badges")
+    }
+
+    fun setDefaultLockScreen(enabled: Boolean) {
+        val ctx = getApplication<Application>()
+        if (enabled && !SystemActivityMonitor.hasOverlayPermission(ctx)) {
+            runCatching {
+                ctx.startActivity(SystemActivityMonitor.buildOverlayPermissionIntent(ctx))
+            }
+            showBanner("Allow \"Display over other apps\" so Aether opens on lock/wake")
+            return
+        }
+        updateConfig { it.copy(defaultLockScreenEnabled = enabled) }
+        AetherLockScreenService.sync(ctx, enabled)
+        showBanner(
+            if (enabled) "Aether Default Lock Screen active (set Android lock to None for single lock)"
+            else "Default Lock Screen paused"
+        )
+    }
+
+    fun openSecurityLockSettings() {
+        appsRepo.openSystemSettings(Settings.ACTION_SECURITY_SETTINGS)
+    }
+
+    fun setLockPasscode(pin: String, length: Int) {
+        val targetLength = if (length == 6) 6 else 4
+        if (!LockSecurityUtils.isValidPasscode(pin, targetLength)) {
+            showBanner("Enter a $targetLength-digit passcode")
+            return
+        }
+        val salt = LockSecurityUtils.generateSalt()
+        val hash = LockSecurityUtils.hashPasscode(pin, salt)
+        updateConfig {
+            it.copy(
+                lockPasscodeEnabled = true,
+                lockPasscodeHash = hash,
+                lockPasscodeSalt = salt,
+                lockPasscodeLength = targetLength
+            )
+        }
+        showBanner("$targetLength-digit Lock Screen passcode saved")
+    }
+
+    fun disableLockPasscode() {
+        updateConfig {
+            it.copy(
+                lockPasscodeEnabled = false,
+                lockPasscodeHash = "",
+                lockPasscodeSalt = "",
+                lockFingerprintEnabled = false
+            )
+        }
+        showBanner("Lock Screen passcode removed")
+    }
+
+    fun setLockFingerprintEnabled(enabled: Boolean) {
+        val ctx = getApplication<Application>()
+        if (enabled && !LockSecurityUtils.canUseBiometrics(ctx)) {
+            showBanner("No enrolled fingerprint found — enroll one in Android Security settings")
+            return
+        }
+        updateConfig { it.copy(lockFingerprintEnabled = enabled) }
+        showBanner(if (enabled) "Fingerprint unlock enabled" else "Fingerprint unlock disabled")
+    }
+
+    fun verifyLockPasscode(pin: String): Boolean {
+        val cfg = _uiState.value.config
+        if (!cfg.lockPasscodeEnabled) return true
+        return LockSecurityUtils.verifyPasscode(pin, cfg.lockPasscodeSalt, cfg.lockPasscodeHash)
     }
 
     suspend fun persistWidgetImage(uri: Uri): String? =

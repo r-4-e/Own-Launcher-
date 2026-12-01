@@ -59,8 +59,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.example.ui.components.SetLockPasscodeDialog
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -136,11 +138,17 @@ fun CustomizationStudioSheet(
     onScatterAllApps: () -> Unit = {},
     onUnhideApp: (AppEntry) -> Unit,
     onOpenLockScreen: () -> Unit,
+    onSetDefaultLockScreen: (Boolean) -> Unit = {},
+    onOpenSecuritySettings: () -> Unit = {},
+    onSetLockPasscode: (String, Int) -> Unit = { _, _ -> },
+    onDisableLockPasscode: () -> Unit = {},
+    onSetLockFingerprint: (Boolean) -> Unit = {},
     onOpenDefaultLauncher: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val config = uiState.config
+    var showSetPasscodeDialog by remember { mutableStateOf(false) }
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -1097,7 +1105,7 @@ fun CustomizationStudioSheet(
                                     label = "Liquid Glass Clock Stretch",
                                     valueText = String.format(java.util.Locale.US, "%.2fx", config.lockClockScale),
                                     value = config.lockClockScale,
-                                    range = 1.00f..1.75f,
+                                    range = 1.00f..2.10f,
                                     onValueChange = { sc -> onUpdateConfig { it.copy(lockClockScale = sc) } }
                                 )
                                 StudioToggleRow(
@@ -1107,14 +1115,14 @@ fun CustomizationStudioSheet(
                                     onCheckedChange = { c -> onUpdateConfig { it.copy(lockDepthEffect = c) } }
                                 )
                                 StudioToggleRow(
-                                    title = "Top Weather & Date Capsule",
-                                    subtitle = "Show weather conditions alongside date above clock",
+                                    title = "Top Date Info Strip",
+                                    subtitle = "Show status details alongside date above clock",
                                     checked = config.lockShowTopWidget,
                                     onCheckedChange = { c -> onUpdateConfig { it.copy(lockShowTopWidget = c) } }
                                 )
                                 StudioToggleRow(
-                                    title = "Circular Lock Widgets",
-                                    subtitle = "Show Weather, Focus, and Battery glass rings",
+                                    title = "Circular Lock Telemetry Rings",
+                                    subtitle = "Optional battery, date & storage rings below clock",
                                     checked = config.lockShowBottomWidgets,
                                     onCheckedChange = { c -> onUpdateConfig { it.copy(lockShowBottomWidgets = c) } }
                                 )
@@ -1137,6 +1145,49 @@ fun CustomizationStudioSheet(
                                         Text("Enable Notification Access for Live Alerts")
                                     }
                                 }
+                            }
+                        }
+
+                        item {
+                            StudioSectionCard(config = config, title = "Default Lock Screen & Security") {
+                                StudioToggleRow(
+                                    title = "Set Aether as Default Lock Screen",
+                                    subtitle = if (config.defaultLockScreenEnabled) {
+                                        "Active on screen lock & wake (set Android screen lock to None for single lock)"
+                                    } else {
+                                        "Show Aether's iOS 26 lock screen automatically whenever you open your device"
+                                    },
+                                    checked = config.defaultLockScreenEnabled,
+                                    onCheckedChange = onSetDefaultLockScreen
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    FilledTonalButton(
+                                        onClick = { showSetPasscodeDialog = true },
+                                        modifier = Modifier.weight(1f).testTag("studio_set_passcode_button")
+                                    ) {
+                                        Icon(Icons.Rounded.Lock, null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.size(6.dp))
+                                        Text(
+                                            if (config.lockPasscodeEnabled) "Change ${config.lockPasscodeLength}-Digit PIN"
+                                            else "Set Passcode"
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = onOpenSecuritySettings,
+                                        modifier = Modifier.weight(1f).testTag("studio_system_lock_settings")
+                                    ) {
+                                        Text("Phone Lock Settings")
+                                    }
+                                }
+                                StudioToggleRow(
+                                    title = "Fingerprint / Biometric Unlock",
+                                    subtitle = "Unlock Aether Lock Screen with your device fingerprint sensor",
+                                    checked = config.lockFingerprintEnabled,
+                                    onCheckedChange = onSetLockFingerprint
+                                )
                             }
                         }
                     }
@@ -1207,6 +1258,16 @@ fun CustomizationStudioSheet(
                 }
             }
         }
+    }
+
+    if (showSetPasscodeDialog) {
+        SetLockPasscodeDialog(
+            hasExistingPasscode = config.lockPasscodeEnabled,
+            initialLength = config.lockPasscodeLength,
+            onSavePasscode = onSetLockPasscode,
+            onRemovePasscode = onDisableLockPasscode,
+            onDismiss = { showSetPasscodeDialog = false }
+        )
     }
 }
 

@@ -20,10 +20,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,9 +69,11 @@ import androidx.compose.ui.window.Dialog
 import com.example.model.AppEntry
 import com.example.model.HomeFolder
 import com.example.model.LauncherUiState
+import com.example.security.LockSecurityUtils
 import com.example.ui.components.AppIconTile
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.resolveIconShape
+import kotlinx.coroutines.launch
 
 @Composable
 fun FolderOverlayDialog(
@@ -89,20 +91,28 @@ fun FolderOverlayDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val scope = rememberCoroutineScope()
     val config = uiState.config
     val appMap = remember(uiState.allApps) { uiState.allApps.associateBy { it.packageName } }
     val folderApps = remember(folder.packages, config.hiddenPackages, appMap) {
         folder.packages
             .filter { it !in config.hiddenPackages }
             .mapNotNull { appMap[it] }
+            .take(LockSecurityUtils.MAX_FOLDER_APPS)
     }
+    val folderPages = remember(folderApps) {
+        folderApps.chunked(LockSecurityUtils.FOLDER_APPS_PER_PAGE).ifEmpty { listOf(emptyList()) }
+    }
+    val folderPagerState = rememberPagerState(pageCount = { folderPages.size })
 
     var isEditingTitle by remember(folder.id) { mutableStateOf(false) }
     var isEditingItems by remember(folder.id) { mutableStateOf(false) }
     var isAddingApps by remember(folder.id) { mutableStateOf(false) }
     var appFilterQuery by remember(folder.id) { mutableStateOf("") }
     var draftName by remember(folder.id, folder.name) { mutableStateOf(folder.name) }
-    var draftPackages by remember(folder.id, folder.packages) { mutableStateOf(folder.packages) }
+    var draftPackages by remember(folder.id, folder.packages) {
+        mutableStateOf(folder.packages.take(LockSecurityUtils.MAX_FOLDER_APPS))
+    }
 
     val selectableApps = remember(uiState.allApps, config.hiddenPackages, appFilterQuery) {
         val visible = uiState.allApps.filter { it.packageName !in config.hiddenPackages }
@@ -324,8 +334,10 @@ fun FolderOverlayDialog(
                                         .clickable {
                                             draftPackages = if (selected) {
                                                 draftPackages - app.packageName
-                                            } else {
+                                            } else if (draftPackages.size < LockSecurityUtils.MAX_FOLDER_APPS) {
                                                 draftPackages + app.packageName
+                                            } else {
+                                                draftPackages
                                             }
                                         }
                                         .padding(horizontal = 10.dp, vertical = 8.dp)
@@ -382,35 +394,89 @@ fun FolderOverlayDialog(
                             }
                             Button(
                                 onClick = {
-                                    onSetFolderApps(folder.id, draftPackages)
+                                    onSetFolderApps(folder.id, draftPackages.take(LockSecurityUtils.MAX_FOLDER_APPS))
                                     isAddingApps = false
                                 },
                                 modifier = Modifier.weight(1f).testTag("folder_save_apps_button")
                             ) {
-                                Text("Save (${draftPackages.size})")
+                                Text("Save (${draftPackages.size}/${LockSecurityUtils.MAX_FOLDER_APPS})")
                             }
                         }
                     } else {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(3),
+                        HorizontalPager(
+                            state = folderPagerState,
+                            beyondViewportPageCount = 1,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .weight(1f, fill = false),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            contentPadding = PaddingValues(vertical = 4.dp)
-                        ) {
-                            items(folderApps, key = { it.packageName }) { app ->
-                                AppIconTile(
-                                    app = app,
-                                    iconBitmap = uiState.appIcons[app.packageName],
-                                    config = config.copy(showAppLabels = true),
-                                    isEditMode = isEditingItems,
-                                    notificationCount = uiState.liveActivity.notificationCounts[app.packageName] ?: 0,
-                                    onRemoveFromHome = { onRemoveAppFromFolder(folder.id, app.packageName) },
-                                    onClick = { onLaunchApp(app) },
-                                    onLongClick = { onLongPressApp(app) }
-                                )
+                                .height(306.dp)
+                                .testTag("folder_apps_pager")
+                        ) { pageIdx ->
+                            val pageApps = folderPages.getOrElse(pageIdx) { emptyList() }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(vertical = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                for (rowIdx in 0 until 3) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .weight(1f),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        for (colIdx in 0 until 3) {
+                                            val app = pageApps.getOrNull(rowIdx * 3 + colIdx)
+                                            Box(
+                                                modifier = Modifier.weight(1f),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (app != null) {
+                                                    AppIconTile(
+                                                        app = app,
+                                                        iconBitmap = uiState.appIcons[app.packageName],
+                                                        config = config.copy(showAppLabels = true),
+                                                        isEditMode = isEditingItems,
+                                                        notificationCount = uiState.liveActivity.notificationCounts[app.packageName] ?: 0,
+                                                        onRemoveFromHome = { onRemoveAppFromFolder(folder.id, app.packageName) },
+                                                        onClick = { onLaunchApp(app) },
+                                                        onLongClick = { onLongPressApp(app) }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (folderPages.size > 1) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.12f))
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                ) {
+                                    repeat(folderPages.size) { idx ->
+                                        val active = folderPagerState.currentPage == idx
+                                        Box(
+                                            modifier = Modifier
+                                                .size(if (active) 7.dp else 6.dp)
+                                                .clip(CircleShape)
+                                                .background(if (active) Color.White else Color.White.copy(alpha = 0.35f))
+                                                .clickable {
+                                                    scope.launch { folderPagerState.animateScrollToPage(idx) }
+                                                }
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -423,7 +489,7 @@ fun FolderOverlayDialog(
                         ) {
                             Surface(
                                 onClick = {
-                                    draftPackages = folder.packages
+                                    draftPackages = folder.packages.take(LockSecurityUtils.MAX_FOLDER_APPS)
                                     isAddingApps = true
                                     isEditingItems = false
                                 },
@@ -505,7 +571,9 @@ fun CreateFolderDialog(
     val config = uiState.config
     var folderName by remember { mutableStateOf("") }
     var searchQuery by remember { mutableStateOf("") }
-    var selectedPackages by remember(initialSelectedPackages) { mutableStateOf(initialSelectedPackages.distinct()) }
+    var selectedPackages by remember(initialSelectedPackages) {
+        mutableStateOf(initialSelectedPackages.distinct().take(LockSecurityUtils.MAX_FOLDER_APPS))
+    }
     var targetPage by remember { mutableIntStateOf(0) }
     var isLarge2x2 by remember { mutableStateOf(false) }
 
@@ -585,7 +653,7 @@ fun CreateFolderDialog(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Select apps (${selectedPackages.size} chosen)…") },
+                    placeholder = { Text("Select apps (${selectedPackages.size}/${LockSecurityUtils.MAX_FOLDER_APPS})…") },
                     leadingIcon = { Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.primary) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
@@ -615,7 +683,13 @@ fun CreateFolderDialog(
                                     else Color.White.copy(alpha = 0.06f)
                                 )
                                 .clickable {
-                                    selectedPackages = if (selected) selectedPackages - app.packageName else selectedPackages + app.packageName
+                                    selectedPackages = if (selected) {
+                                        selectedPackages - app.packageName
+                                    } else if (selectedPackages.size < LockSecurityUtils.MAX_FOLDER_APPS) {
+                                        selectedPackages + app.packageName
+                                    } else {
+                                        selectedPackages
+                                    }
                                 }
                                 .padding(horizontal = 10.dp, vertical = 8.dp)
                                 .testTag("create_folder_app_${app.packageName}"),

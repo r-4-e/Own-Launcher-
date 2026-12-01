@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import android.appwidget.AppWidgetHost
-import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -42,37 +41,26 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.AddToHomeScreen
-import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.BatteryStd
-import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
-import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -95,7 +83,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -117,10 +104,13 @@ import com.example.model.HomeLayoutPacker
 import com.example.model.HomePageContent
 import com.example.model.LauncherConfig
 import com.example.model.LauncherUiState
+import com.example.model.PhotoWidgetFrameStyle
 import com.example.model.PlacedGridContent
 import com.example.model.StudioTab
 import com.example.ui.components.AetherHubTile
 import com.example.ui.components.AppIconTile
+import com.example.ui.components.ArtFramePhotoWidget
+import com.example.ui.components.BatteryRingWidget
 import com.example.ui.components.CustomPhotoWidgetCard
 import com.example.ui.components.HomeAestheticWidgetsSection
 import com.example.ui.components.HomeFolderTile
@@ -136,6 +126,7 @@ import com.example.ui.theme.SpaceGroteskFamily
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.absoluteValue
@@ -321,7 +312,7 @@ fun HomeWorkspaceScreen(
                     beyondViewportPageCount = 1,
                     key = { page ->
                         when {
-                            page == 0 -> "glance"
+                            page == 0 -> "today_view"
                             page in 1..packedHomePages.size -> "home_${page - 1}"
                             else -> "library"
                         }
@@ -351,15 +342,12 @@ fun HomeWorkspaceScreen(
 
                     Box(modifier = pageModifier, contentAlignment = Alignment.TopCenter) {
                         when {
-                            page == 0 -> SmartGlanceWidgetsPage(
+                            page == 0 -> IosTodayViewPage(
                                 uiState = uiState,
-                                onToggleTimer = onToggleTimer,
-                                onResetTimer = onResetTimer,
-                                onUpdateQuickNote = onUpdateQuickNote,
-                                onOpenControlCenter = onOpenControlCenter,
-                                onOpenStudio = { onOpenStudio(StudioTab.WIDGETS) },
-                                onOpenCamera = onOpenCamera,
-                                onOpenSystemSettings = onOpenSystemSettings
+                                onOpenSearch = onOpenSearch,
+                                onCycleArtwork = onCycleArtwork,
+                                onOpenAddWidget = { onOpenAddWidget(null, 0) },
+                                onOpenStudio = { onOpenStudio(StudioTab.WIDGETS) }
                             )
 
                             page in 1..packedHomePages.size -> {
@@ -471,7 +459,7 @@ fun HomeWorkspaceScreen(
                     for (idx in 0 until totalPagerCount) {
                         val selected = currentPage == idx
                         val tag = when {
-                            idx == 0 -> "glance"
+                            idx == 0 -> "today"
                             idx in 1..packedHomePages.size -> "home_$idx"
                             else -> "library"
                         }
@@ -1297,228 +1285,273 @@ private fun QuoteEditDialog(
 }
 
 @Composable
-private fun SmartGlanceWidgetsPage(
+private fun IosTodayViewPage(
     uiState: LauncherUiState,
-    onToggleTimer: () -> Unit,
-    onResetTimer: () -> Unit,
-    onUpdateQuickNote: (String) -> Unit,
-    onOpenControlCenter: () -> Unit,
-    onOpenStudio: () -> Unit,
-    onOpenCamera: () -> Unit,
-    onOpenSystemSettings: (String) -> Unit
+    onOpenSearch: () -> Unit,
+    onCycleArtwork: () -> Unit,
+    onOpenAddWidget: () -> Unit,
+    onOpenStudio: () -> Unit
 ) {
     val config = uiState.config
     val telemetry = uiState.telemetry
-    val timer = uiState.timerState
+    var currentDate by remember { mutableStateOf(Date()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            currentDate = Date()
+            delay(30_000L)
+        }
+    }
+
+    val weekday = remember(currentDate) {
+        SimpleDateFormat("EEEE", Locale.getDefault()).format(currentDate).uppercase(Locale.getDefault())
+    }
+    val dayNumber = remember(currentDate) {
+        SimpleDateFormat("d", Locale.getDefault()).format(currentDate)
+    }
+    val monthYear = remember(currentDate) {
+        SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(currentDate)
+    }
+    val clockTime = remember(currentDate, config.use24HourClock) {
+        SimpleDateFormat(if (config.use24HourClock) "HH:mm" else "h:mm a", Locale.getDefault()).format(currentDate)
+    }
+    val fullDate = remember(currentDate) {
+        SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(currentDate)
+    }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .widthIn(max = 600.dp)
             .padding(horizontal = 18.dp)
-            .testTag("smart_glance_page"),
+            .testTag("ios_today_view_page"),
         verticalArrangement = Arrangement.spacedBy(14.dp),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 20.dp)
+        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)
     ) {
+        // Authentic iOS Today View Search Bar
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            LiquidGlassSurface(
+                shape = CircleShape,
+                glassIntensity = config.glassIntensity,
+                specularBorders = config.specularBorders,
+                blendPreset = config.blendPreset,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenSearch)
+                    .testTag("today_view_search_bar")
             ) {
-                Column {
-                    Text("Smart Glance", style = MaterialTheme.typography.headlineMedium, color = Color.White)
-                    Text(
-                        "${config.activeFocusMode.title} • ${config.activeFocusMode.tagline}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.72f)
-                    )
-                }
-                Surface(
-                    onClick = onOpenStudio,
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = "Search",
+                        tint = Color.White.copy(alpha = 0.78f),
+                        modifier = Modifier.size(18.dp)
+                    )
                     Text(
-                        text = "Widgets",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                        text = "Search",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = Color.White.copy(alpha = 0.75f)
                     )
                 }
             }
         }
 
+        // Row 1: iOS Calendar 2x2 + Battery Ring 2x2
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                LiquidGlassSurface(
+                    shape = RoundedCornerShape(24.dp),
+                    glassIntensity = config.glassIntensity,
+                    specularBorders = config.specularBorders,
+                    blendPreset = config.blendPreset,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(156.dp)
+                        .clickable(onClick = onOpenAddWidget)
+                        .testTag("today_calendar_widget")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text(
+                                text = weekday,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp
+                                ),
+                                color = Color(0xFFFF453A)
+                            )
+                            Text(
+                                text = dayNumber,
+                                style = MaterialTheme.typography.displayMedium.copy(
+                                    fontSize = 40.sp,
+                                    fontWeight = FontWeight.Light
+                                ),
+                                color = Color.White
+                            )
+                        }
+                        Text(
+                            text = monthYear,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.74f)
+                        )
+                    }
+                }
+
+                BatteryRingWidget(
+                    config = config,
+                    telemetry = telemetry,
+                    onClick = onOpenStudio,
+                    compact = false,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(156.dp)
+                )
+            }
+        }
+
+        // Row 2: Wide iOS Clock & Date Glass Widget
         item {
             LiquidGlassSurface(
-                shape = RoundedCornerShape(28.dp),
+                shape = RoundedCornerShape(24.dp),
                 glassIntensity = config.glassIntensity,
                 specularBorders = config.specularBorders,
                 blendPreset = config.blendPreset,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenStudio)
+                    .testTag("today_clock_widget")
             ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Schedule,
+                                contentDescription = "Local Time",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Local Time",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = 0.76f)
+                            )
+                        }
+                        Text(
+                            text = fullDate,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White
+                        )
+                    }
+                    Text(
+                        text = clockTime,
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = Color.White
+                    )
+                }
+            }
+        }
+
+        // Row 3: Wide iOS Photos Featured Widget
+        item {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(172.dp)
+            ) {
+                ArtFramePhotoWidget(
+                    config = config,
+                    overrideArtwork = null,
+                    frameStyle = PhotoWidgetFrameStyle.FROSTED_CARD,
+                    onClick = onCycleArtwork,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f))
+                            )
+                        )
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(
-                                imageVector = if (telemetry.isCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryStd,
-                                contentDescription = "Battery",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Text("Device Telemetry", style = MaterialTheme.typography.titleMedium, color = Color.White)
-                        }
-                        Text(telemetry.networkLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    }
-
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Battery", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f))
-                            Text("${telemetry.batteryPercent}%", style = MaterialTheme.typography.headlineMedium, color = Color.White)
-                            LinearProgressIndicator(
-                                progress = { telemetry.batteryPercent / 100f },
-                                color = MaterialTheme.colorScheme.primary,
-                                trackColor = Color.White.copy(alpha = 0.14f),
-                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape)
-                            )
-                        }
-
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(Icons.Rounded.Storage, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(13.dp))
-                                Text("Storage", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f))
-                            }
+                        Column {
                             Text(
-                                text = String.format(Locale.US, "%.0f / %.0f GB", telemetry.storageUsedGb, telemetry.storageTotalGb),
-                                style = MaterialTheme.typography.titleLarge,
+                                text = "Featured Photo",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = 0.78f)
+                            )
+                            Text(
+                                text = config.selectedArtwork.title,
+                                style = MaterialTheme.typography.titleMedium,
                                 color = Color.White
                             )
-                            val storageFraction = (telemetry.storageUsedGb / telemetry.storageTotalGb.coerceAtLeast(1f)).coerceIn(0f, 1f)
-                            LinearProgressIndicator(
-                                progress = { storageFraction },
-                                color = MaterialTheme.colorScheme.secondary,
-                                trackColor = Color.White.copy(alpha = 0.14f),
-                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape)
-                            )
                         }
+                        Text(
+                            text = "Tap to cycle",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.72f)
+                        )
                     }
                 }
             }
         }
 
+        // Bottom frosted iOS "Edit" pill
         item {
-            LiquidGlassSurface(
-                shape = RoundedCornerShape(28.dp),
-                glassIntensity = config.glassIntensity,
-                specularBorders = config.specularBorders,
-                blendPreset = config.blendPreset,
-                modifier = Modifier.fillMaxWidth()
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Row(
-                    modifier = Modifier.padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                LiquidGlassSurface(
+                    shape = CircleShape,
+                    glassIntensity = config.glassIntensity,
+                    specularBorders = config.specularBorders,
+                    blendPreset = config.blendPreset,
+                    modifier = Modifier
+                        .clickable(onClick = onOpenAddWidget)
+                        .testTag("today_view_edit_button")
                 ) {
-                    Column {
-                        Text("Deep Focus Timer", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                        val m = timer.remainingSeconds / 60
-                        val s = timer.remainingSeconds % 60
-                        Text(String.format("%02d:%02d", m, s), style = MaterialTheme.typography.displayMedium, color = Color.White)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalIconButton(
-                            onClick = onToggleTimer,
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
-                            ),
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(if (timer.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Toggle Focus Timer")
-                        }
-                        FilledTonalIconButton(
-                            onClick = onResetTimer,
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = Color.White.copy(alpha = 0.14f),
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(Icons.Rounded.Refresh, "Reset Timer")
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            LiquidGlassSurface(
-                shape = RoundedCornerShape(28.dp),
-                glassIntensity = config.glassIntensity,
-                specularBorders = config.specularBorders,
-                blendPreset = config.blendPreset,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.EditNote, null, tint = MaterialTheme.colorScheme.primary)
-                        Text("Quick Note", style = MaterialTheme.typography.titleMedium, color = Color.White)
-                    }
-                    BasicTextField(
-                        value = config.quickNote,
-                        onValueChange = onUpdateQuickNote,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White.copy(alpha = 0.92f)),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color.White.copy(alpha = 0.06f))
-                            .padding(12.dp)
-                            .testTag("glance_quick_note_input")
+                    Text(
+                        text = "Edit",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)
                     )
                 }
             }
         }
-
-        item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GlanceActionTile(Icons.Rounded.Tune, "Controls", onOpenControlCenter, config, Modifier.weight(1f))
-                GlanceActionTile(Icons.Rounded.CameraAlt, "Camera", onOpenCamera, config, Modifier.weight(1f))
-                GlanceActionTile(Icons.Rounded.DashboardCustomize, "Studio", onOpenStudio, config, Modifier.weight(1f))
-                GlanceActionTile(Icons.Rounded.Settings, "System", { onOpenSystemSettings(Settings.ACTION_SETTINGS) }, config, Modifier.weight(1f))
-            }
-        }
     }
 }
 
-@Composable
-private fun GlanceActionTile(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    config: LauncherConfig,
-    modifier: Modifier = Modifier
-) {
-    LiquidGlassSurface(
-        shape = RoundedCornerShape(22.dp),
-        glassIntensity = config.glassIntensity,
-        specularBorders = config.specularBorders,
-        blendPreset = config.blendPreset,
-        modifier = modifier.clickable(onClick = onClick)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp, horizontal = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.primary)
-            Text(label, style = MaterialTheme.typography.labelMedium, color = Color.White, maxLines = 1)
-        }
-    }
-}

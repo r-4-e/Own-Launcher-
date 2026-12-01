@@ -104,13 +104,17 @@ fun ControlCenterOverlay(
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
+    val hasRealMedia = live.hasActiveMediaSession && (live.isMusicPlaying || live.musicTitle.isNotBlank())
+    val hasMedia = hasRealMedia || uiState.timerState.mediaPlaying
     val isMediaPlaying = live.isMusicPlaying || uiState.timerState.mediaPlaying
     val trackTitle = when {
+        !hasMedia -> "Not Playing"
         live.musicTitle.isNotBlank() -> live.musicTitle
         live.isMusicPlaying -> "Music Playing"
         else -> uiState.timerState.trackTitle
     }
     val trackArtist = when {
+        !hasMedia -> "Tap play to start"
         live.musicArtist.isNotBlank() -> live.musicArtist
         live.isMusicPlaying -> "Active Audio"
         else -> uiState.timerState.trackArtist
@@ -283,7 +287,11 @@ fun ControlCenterOverlay(
                                 )
                             }
                             Text(
-                                text = if (isMediaPlaying) "LIVE" else "PAUSED",
+                                text = when {
+                                    isMediaPlaying -> "LIVE"
+                                    hasMedia -> "PAUSED"
+                                    else -> "IDLE"
+                                },
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 color = if (isMediaPlaying) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.55f)
                             )

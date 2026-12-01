@@ -137,6 +137,12 @@ class LauncherPreferencesRepository(private val context: Context) {
         val LOCK_SHOW_TOP_WIDGET = booleanPreferencesKey("lock_show_top_widget")
         val LOCK_SHOW_BOTTOM_WIDGETS = booleanPreferencesKey("lock_show_bottom_widgets")
         val LOCK_NOTIFICATION_STYLE = stringPreferencesKey("lock_notification_style")
+        val DEFAULT_LOCK_SCREEN_ENABLED = booleanPreferencesKey("default_lock_screen_enabled")
+        val LOCK_PASSCODE_ENABLED = booleanPreferencesKey("lock_passcode_enabled")
+        val LOCK_PASSCODE_HASH = stringPreferencesKey("lock_passcode_hash")
+        val LOCK_PASSCODE_SALT = stringPreferencesKey("lock_passcode_salt")
+        val LOCK_PASSCODE_LENGTH = intPreferencesKey("lock_passcode_length")
+        val LOCK_FINGERPRINT_ENABLED = booleanPreferencesKey("lock_fingerprint_enabled")
         val SYSTEM_LOCK_SYNCED_V4 = booleanPreferencesKey("system_lock_synced_v4")
     }
 
@@ -197,11 +203,13 @@ class LauncherPreferencesRepository(private val context: Context) {
             if (version < 4) {
                 prefs[Keys.LOCK_WALLPAPER_PRESET] = LockWallpaperPreset.ANGEL_ASCENSION.name
                 prefs[Keys.LOCK_DEPTH_EFFECT] = true
-                prefs[Keys.LOCK_CLOCK_SCALE] = 1.44f
-                prefs[Keys.LOCK_SHOW_TOP_WIDGET] = true
-                prefs[Keys.LOCK_SHOW_BOTTOM_WIDGETS] = true
                 prefs[Keys.LOCK_NOTIFICATION_STYLE] = LockNotificationStyle.STACK.name
-                prefs[Keys.SCHEMA_VERSION] = 4
+            }
+            if (version < 5) {
+                prefs[Keys.LOCK_CLOCK_SCALE] = 1.65f
+                prefs[Keys.LOCK_SHOW_TOP_WIDGET] = false
+                prefs[Keys.LOCK_SHOW_BOTTOM_WIDGETS] = false
+                prefs[Keys.SCHEMA_VERSION] = 5
             }
         }
     }
@@ -257,11 +265,17 @@ class LauncherPreferencesRepository(private val context: Context) {
             use24HourClock = prefs[Keys.USE_24_HOUR] ?: false,
             lockWallpaperPreset = prefs[Keys.LOCK_WALLPAPER_PRESET].toEnum(LockWallpaperPreset.ANGEL_ASCENSION),
             customLockWallpaperPath = prefs[Keys.CUSTOM_LOCK_WALLPAPER_PATH]?.takeIf { it.isNotBlank() },
-            lockClockScale = (prefs[Keys.LOCK_CLOCK_SCALE] ?: 1.44f).coerceIn(1.00f, 1.75f),
+            lockClockScale = (prefs[Keys.LOCK_CLOCK_SCALE] ?: 1.65f).coerceIn(1.00f, 2.10f),
             lockDepthEffect = prefs[Keys.LOCK_DEPTH_EFFECT] ?: true,
-            lockShowTopWidget = prefs[Keys.LOCK_SHOW_TOP_WIDGET] ?: true,
-            lockShowBottomWidgets = prefs[Keys.LOCK_SHOW_BOTTOM_WIDGETS] ?: true,
+            lockShowTopWidget = prefs[Keys.LOCK_SHOW_TOP_WIDGET] ?: false,
+            lockShowBottomWidgets = prefs[Keys.LOCK_SHOW_BOTTOM_WIDGETS] ?: false,
             lockNotificationStyle = prefs[Keys.LOCK_NOTIFICATION_STYLE].toEnum(LockNotificationStyle.STACK),
+            defaultLockScreenEnabled = prefs[Keys.DEFAULT_LOCK_SCREEN_ENABLED] ?: false,
+            lockPasscodeEnabled = prefs[Keys.LOCK_PASSCODE_ENABLED] ?: false,
+            lockPasscodeHash = prefs[Keys.LOCK_PASSCODE_HASH] ?: "",
+            lockPasscodeSalt = prefs[Keys.LOCK_PASSCODE_SALT] ?: "",
+            lockPasscodeLength = if ((prefs[Keys.LOCK_PASSCODE_LENGTH] ?: 4) == 6) 6 else 4,
+            lockFingerprintEnabled = prefs[Keys.LOCK_FINGERPRINT_ENABLED] ?: false,
             assistiveTouchEnabled = prefs[Keys.ASSISTIVE_TOUCH_ENABLED] ?: true,
             alwaysOnOverlayEnabled = prefs[Keys.ALWAYS_ON_OVERLAY_ENABLED] ?: false,
             jiggleOnEdit = prefs[Keys.JIGGLE_ON_EDIT] ?: true,
@@ -338,11 +352,17 @@ class LauncherPreferencesRepository(private val context: Context) {
             prefs[Keys.USE_24_HOUR] = updated.use24HourClock
             prefs[Keys.LOCK_WALLPAPER_PRESET] = updated.lockWallpaperPreset.name
             prefs[Keys.CUSTOM_LOCK_WALLPAPER_PATH] = updated.customLockWallpaperPath ?: ""
-            prefs[Keys.LOCK_CLOCK_SCALE] = updated.lockClockScale.coerceIn(1.00f, 1.75f)
+            prefs[Keys.LOCK_CLOCK_SCALE] = updated.lockClockScale.coerceIn(1.00f, 2.10f)
             prefs[Keys.LOCK_DEPTH_EFFECT] = updated.lockDepthEffect
             prefs[Keys.LOCK_SHOW_TOP_WIDGET] = updated.lockShowTopWidget
             prefs[Keys.LOCK_SHOW_BOTTOM_WIDGETS] = updated.lockShowBottomWidgets
             prefs[Keys.LOCK_NOTIFICATION_STYLE] = updated.lockNotificationStyle.name
+            prefs[Keys.DEFAULT_LOCK_SCREEN_ENABLED] = updated.defaultLockScreenEnabled
+            prefs[Keys.LOCK_PASSCODE_ENABLED] = updated.lockPasscodeEnabled
+            prefs[Keys.LOCK_PASSCODE_HASH] = updated.lockPasscodeHash
+            prefs[Keys.LOCK_PASSCODE_SALT] = updated.lockPasscodeSalt
+            prefs[Keys.LOCK_PASSCODE_LENGTH] = if (updated.lockPasscodeLength == 6) 6 else 4
+            prefs[Keys.LOCK_FINGERPRINT_ENABLED] = updated.lockFingerprintEnabled
             prefs[Keys.ASSISTIVE_TOUCH_ENABLED] = updated.assistiveTouchEnabled
             prefs[Keys.ALWAYS_ON_OVERLAY_ENABLED] = updated.alwaysOnOverlayEnabled
             prefs[Keys.JIGGLE_ON_EDIT] = updated.jiggleOnEdit
@@ -387,7 +407,7 @@ class LauncherPreferencesRepository(private val context: Context) {
             prefs[Keys.APP_LAUNCH_COUNTS] = encodeIntMap(updated.appLaunchCounts)
             prefs[Keys.RECENT_SEARCHES] = encodeOrderedList(updated.recentSearches)
             prefs[Keys.QUICK_NOTE] = updated.quickNote
-            prefs[Keys.SCHEMA_VERSION] = 4
+            prefs[Keys.SCHEMA_VERSION] = 5
         }
     }
 

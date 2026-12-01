@@ -285,4 +285,26 @@ class ExampleUnitTest {
         assertEquals(1, cF.first().pageIndex)
         assertEquals(2, cW.first().pageIndex)
     }
+
+    @Test
+    fun lockSecurityUtils_hashesAndVerifiesPasscodesAndEnforcesFolderLimits() {
+        assertEquals(18, com.example.security.LockSecurityUtils.MAX_FOLDER_APPS)
+        assertEquals(9, com.example.security.LockSecurityUtils.FOLDER_APPS_PER_PAGE)
+
+        val pages = (1..18).map { fakeApp(it) }.chunked(com.example.security.LockSecurityUtils.FOLDER_APPS_PER_PAGE)
+        assertEquals(2, pages.size)
+        assertEquals(9, pages[0].size)
+        assertEquals(9, pages[1].size)
+
+        assertTrue(com.example.security.LockSecurityUtils.isValidPasscode("2580", 4))
+        assertFalse(com.example.security.LockSecurityUtils.isValidPasscode("258", 4))
+        assertTrue(com.example.security.LockSecurityUtils.isValidPasscode("123456", 6))
+        assertFalse(com.example.security.LockSecurityUtils.isValidPasscode("12ab56", 6))
+
+        val salt = com.example.security.LockSecurityUtils.generateSalt()
+        val hash = com.example.security.LockSecurityUtils.hashPasscode("2580", salt)
+        assertTrue(com.example.security.LockSecurityUtils.verifyPasscode("2580", salt, hash))
+        assertFalse(com.example.security.LockSecurityUtils.verifyPasscode("0000", salt, hash))
+    }
 }
+
