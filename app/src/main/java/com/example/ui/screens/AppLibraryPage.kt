@@ -238,6 +238,9 @@ fun AppLibraryPage(
                             if (ch in 'A'..'Z') ch else '#'
                         }
                     }
+                    val azIconShape = remember(config.iconShape, config.iconCornerRadiusFraction) {
+                        resolveIconShape(config.iconShape, config.iconCornerRadiusFraction)
+                    }
                     LazyColumn(
                         modifier = Modifier
                             .weight(1f)
@@ -271,14 +274,13 @@ fun AppLibraryPage(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        val shape = resolveIconShape(config.iconShape, config.iconCornerRadiusFraction)
                                         val bmp = uiState.appIcons[app.packageName]
                                         if (bmp != null) {
                                             Image(
                                                 bitmap = bmp,
                                                 contentDescription = app.displayName,
                                                 contentScale = ContentScale.Crop,
-                                                modifier = Modifier.size(40.dp).clip(shape)
+                                                modifier = Modifier.size(40.dp).clip(azIconShape)
                                             )
                                         } else {
                                             Icon(Icons.Rounded.Apps, null, tint = Color.White, modifier = Modifier.size(34.dp))
@@ -636,7 +638,11 @@ private fun IosLibraryCategoryFolderCard(
 ) {
     val config = uiState.config
     val haptic = LocalHapticFeedback.current
-    val iconShape = resolveIconShape(config.iconShape, config.iconCornerRadiusFraction)
+    val iconShape = remember(config.iconShape, config.iconCornerRadiusFraction) {
+        resolveIconShape(config.iconShape, config.iconCornerRadiusFraction)
+    }
+    val clusterContainerShape = remember { RoundedCornerShape(14.dp) }
+    val miniCellShape = remember { RoundedCornerShape(5.dp) }
     val topThree = apps.take(3)
     val clusterFour = apps.drop(3).take(4)
 
@@ -716,7 +722,7 @@ private fun IosLibraryCategoryFolderCard(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxSize()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(clusterContainerShape)
                             .background(Color.White.copy(alpha = 0.08f))
                             .clickable { onOpenCategory() }
                             .padding(4.dp),
@@ -735,7 +741,7 @@ private fun IosLibraryCategoryFolderCard(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .fillMaxSize()
-                                                .clip(RoundedCornerShape(5.dp))
+                                                .clip(miniCellShape)
                                                 .background(if (mini != null) Color.White.copy(alpha = 0.14f) else Color.Transparent),
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -744,7 +750,7 @@ private fun IosLibraryCategoryFolderCard(
                                                     bitmap = miniBmp,
                                                     contentDescription = mini.displayName,
                                                     contentScale = ContentScale.Crop,
-                                                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(5.dp))
+                                                    modifier = Modifier.fillMaxSize().clip(miniCellShape)
                                                 )
                                             }
                                         }

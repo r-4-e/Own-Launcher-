@@ -290,12 +290,14 @@ fun WallpaperBackdrop(
 ) {
     val context = LocalContext.current
     val totalBlur = if (config.blurEnabled) {
-        (config.wallpaperBlurDp.dp + extraBlurDp).coerceAtLeast(0.dp)
+        (config.wallpaperBlurDp.dp + extraBlurDp).coerceIn(0.dp, 16.dp)
     } else {
         0.dp
     }
 
-    val blurModifier = if (totalBlur > 0.5.dp) Modifier.blur(totalBlur) else Modifier
+    val blurModifier = remember(totalBlur) {
+        if (totalBlur > 0.5.dp) Modifier.blur(totalBlur) else Modifier
+    }
     val parallaxEnabled = config.wallpaperParallax
     val transformModifier = Modifier
         .fillMaxSize()
@@ -685,7 +687,10 @@ fun HomeFolderTile(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
-    val shape = resolveIconShape(config.iconShape, config.iconCornerRadiusFraction)
+    val shape = remember(config.iconShape, config.iconCornerRadiusFraction) {
+        resolveIconShape(config.iconShape, config.iconCornerRadiusFraction)
+    }
+    val miniShape = remember { RoundedCornerShape(5.dp) }
     val iconSize = config.iconCustomSizeDp.coerceIn(44f, 72f).dp
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -753,7 +758,6 @@ fun HomeFolderTile(
                         ) {
                             for (colIdx in 0 until 2) {
                                 val app = previewApps.getOrNull(rowIdx * 2 + colIdx)
-                                val miniShape = RoundedCornerShape(5.dp)
                                 val bmp = app?.let { appIcons[it.packageName] }
                                 Box(
                                     modifier = Modifier
@@ -848,8 +852,12 @@ fun LargeHomeFolderTile(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
-    val shape = RoundedCornerShape(config.glassCornerRadiusDp.coerceIn(20f, 32f).dp)
-    val iconShape = resolveIconShape(config.iconShape, config.iconCornerRadiusFraction)
+    val shape = remember(config.glassCornerRadiusDp) {
+        RoundedCornerShape(config.glassCornerRadiusDp.coerceIn(20f, 32f).dp)
+    }
+    val iconShape = remember(config.iconShape, config.iconCornerRadiusFraction) {
+        resolveIconShape(config.iconShape, config.iconCornerRadiusFraction)
+    }
 
     Column(
         modifier = modifier
@@ -1014,7 +1022,9 @@ fun AetherHubTile(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
-    val shape = resolveIconShape(config.iconShape, config.iconCornerRadiusFraction)
+    val shape = remember(config.iconShape, config.iconCornerRadiusFraction) {
+        resolveIconShape(config.iconShape, config.iconCornerRadiusFraction)
+    }
     val iconSize = config.iconCustomSizeDp.coerceIn(44f, 72f).dp
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -1025,6 +1035,16 @@ fun AetherHubTile(
         } else tween(0),
         label = "aether_hub_scale"
     )
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val hubBorderBrush = remember(primaryColor) {
+        Brush.linearGradient(
+            listOf(
+                Color.White.copy(alpha = 0.72f),
+                primaryColor.copy(alpha = 0.55f),
+                Color.White.copy(alpha = 0.24f)
+            )
+        )
+    }
 
     Column(
         modifier = modifier
@@ -1052,17 +1072,7 @@ fun AetherHubTile(
             modifier = Modifier
                 .size(iconSize)
                 .clip(shape)
-                .border(
-                    1.4.dp,
-                    Brush.linearGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.72f),
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                            Color.White.copy(alpha = 0.24f)
-                        )
-                    ),
-                    shape
-                ),
+                .border(1.4.dp, hubBorderBrush, shape),
             contentAlignment = Alignment.Center
         ) {
             Image(

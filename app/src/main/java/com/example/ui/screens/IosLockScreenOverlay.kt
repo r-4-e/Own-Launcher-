@@ -6,6 +6,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -185,7 +186,7 @@ fun IosLockScreenOverlay(
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     val animatedOffsetY by animateFloatAsState(
         targetValue = dragOffsetY,
-        animationSpec = spring(dampingRatio = 0.84f, stiffness = 460f),
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
         label = "lockDrag"
     )
     val unlockProgress = (-animatedOffsetY / 360f).coerceIn(0f, 1f)
@@ -454,6 +455,14 @@ fun IosLockScreenOverlay(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            val lockChipColors = FilterChipDefaults.filterChipColors(
+                                containerColor = Color.White.copy(alpha = 0.08f),
+                                labelColor = Color.White,
+                                iconColor = Color.White,
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                            )
                             LazyRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 contentPadding = PaddingValues(horizontal = 2.dp)
@@ -470,7 +479,8 @@ fun IosLockScreenOverlay(
                                         leadingIcon = {
                                             Icon(Icons.Rounded.AddPhotoAlternate, null, modifier = Modifier.size(16.dp))
                                         },
-                                        shape = CircleShape
+                                        shape = CircleShape,
+                                        colors = lockChipColors
                                     )
                                 }
                                 item {
@@ -481,7 +491,8 @@ fun IosLockScreenOverlay(
                                         leadingIcon = {
                                             Icon(Icons.Rounded.Wallpaper, null, modifier = Modifier.size(16.dp))
                                         },
-                                        shape = CircleShape
+                                        shape = CircleShape,
+                                        colors = lockChipColors
                                     )
                                 }
                                 items(LockWallpaperPreset.entries.filter { it != LockWallpaperPreset.CUSTOM_PHOTO }) { preset ->
@@ -492,10 +503,7 @@ fun IosLockScreenOverlay(
                                         },
                                         label = { Text(preset.title) },
                                         shape = CircleShape,
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = Color.White.copy(alpha = 0.25f),
-                                            selectedLabelColor = Color.White
-                                        )
+                                        colors = lockChipColors
                                     )
                                 }
                             }
@@ -511,7 +519,8 @@ fun IosLockScreenOverlay(
                                         selected = draftNotifStyle == nStyle,
                                         onClick = { draftNotifStyle = nStyle },
                                         label = { Text(nStyle.title) },
-                                        shape = CircleShape
+                                        shape = CircleShape,
+                                        colors = lockChipColors
                                     )
                                 }
                             }

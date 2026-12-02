@@ -92,8 +92,9 @@ import com.example.model.WidgetSurfaceStyle
 import com.example.ui.theme.AntiqueGoldDark
 import com.example.ui.theme.AntiqueGoldLight
 import com.example.ui.theme.CormorantGaramondFamily
-import com.example.ui.theme.ParchmentCream
-import com.example.ui.theme.ParchmentInk
+import com.example.ui.theme.DarkParchmentElevated
+import com.example.ui.theme.DarkParchmentInk
+import com.example.ui.theme.DarkParchmentSurface
 import com.example.ui.theme.PlayfairDisplayFamily
 import kotlinx.coroutines.delay
 import java.io.File
@@ -107,7 +108,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-private val VintageParchmentBgBrush = Brush.linearGradient(listOf(ParchmentCream, Color(0xFFE3D3B8)))
+private val VintageParchmentBgBrush = Brush.linearGradient(listOf(DarkParchmentSurface, DarkParchmentElevated))
 private val GildedGoldBorderBrush = Brush.linearGradient(listOf(AntiqueGoldLight, AntiqueGoldDark, AntiqueGoldLight))
 private val DarkFrostBgBrush = Brush.linearGradient(listOf(Color(0xDA0B101C), Color(0xEA121A2B)))
 private val LegacyGoldBorderBrush = Brush.linearGradient(listOf(AntiqueGoldLight, AntiqueGoldDark, AntiqueGoldLight, Color(0xFF5D4015)))
@@ -161,8 +162,8 @@ fun CustomPhotoWidgetCard(
     }
     val accentColor = widget.accentHex?.let { Color(it) } ?: MaterialTheme.colorScheme.primary
     val isParchment = widget.surfaceStyle == WidgetSurfaceStyle.VINTAGE_PARCHMENT
-    val textColor = if (isParchment) ParchmentInk else Color.White
-    val secondaryTextColor = if (isParchment) ParchmentInk.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.72f)
+    val textColor = if (isParchment) DarkParchmentInk else Color.White
+    val secondaryTextColor = if (isParchment) DarkParchmentInk.copy(alpha = 0.76f) else Color.White.copy(alpha = 0.72f)
 
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -177,7 +178,7 @@ fun CustomPhotoWidgetCard(
             WidgetSurfaceStyle.VINTAGE_PARCHMENT -> Modifier
                 .clip(shape)
                 .background(VintageParchmentBgBrush)
-                .border(1.2.dp, AntiqueGoldDark.copy(alpha = 0.42f), shape)
+                .border(1.2.dp, AntiqueGoldLight.copy(alpha = 0.34f), shape)
             WidgetSurfaceStyle.GILDED_GOLD -> Modifier
                 .clip(shape)
                 .background(Color(0xFF21160E))

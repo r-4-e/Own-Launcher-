@@ -66,8 +66,7 @@
             android:launchMode="singleInstance"
             android:showWhenLocked="true"
             android:taskAffinity="com.example.aether.lockscreen"
-            android:theme="@style/Theme.MyApplication"
-            android:turnScreenOn="true" />
+            android:theme="@style/Theme.MyApplication" />
 
         <service
             android:name=".service.AetherFloatingOverlayService"

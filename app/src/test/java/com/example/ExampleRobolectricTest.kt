@@ -316,5 +316,19 @@ class ExampleRobolectricTest {
     assertEquals("", live.musicTitle)
     assertEquals("", live.musicArtist)
   }
+
+  @Test
+  @Suppress("DEPRECATION")
+  fun `lock screen activity does not force screen wake on and resets showing state`() {
+    val controller = Robolectric.buildActivity(LockScreenActivity::class.java).setup()
+    val activity = controller.get()
+
+    val flags = activity.window.attributes.flags
+    assertEquals(0, flags and android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+    assertTrue(LockScreenActivity.isShowing)
+
+    controller.pause().stop().destroy()
+    assertFalse(LockScreenActivity.isShowing)
+  }
 }
 

@@ -30,6 +30,7 @@ import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,6 +53,7 @@ import com.example.model.HomeFolder
 import com.example.model.LauncherConfig
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.resolveIconShape
+import com.example.ui.theme.ObsidianSurface
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -244,6 +246,9 @@ fun RenameAppDialog(
     var text by remember(app.packageName) { mutableStateOf(app.displayName) }
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = ObsidianSurface,
+        titleContentColor = Color.White,
+        textContentColor = Color(0xFFD6DCE8),
         title = { Text("Rename ${app.label}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -252,18 +257,27 @@ fun RenameAppDialog(
                     value = text,
                     onValueChange = { text = it },
                     singleLine = true,
-                    label = { Text("Custom Label") }
+                    label = { Text("Custom Label") },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedLabelColor = MaterialTheme.colorScheme.primary,
+                        unfocusedLabelColor = Color.White.copy(alpha = 0.7f),
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = Color.White.copy(alpha = 0.28f),
+                        cursorColor = MaterialTheme.colorScheme.primary
+                    )
                 )
             }
         },
         confirmButton = {
             TextButton(onClick = { onSave(text) }) {
-                Text("Save")
+                Text("Save", color = MaterialTheme.colorScheme.primary)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text("Cancel", color = Color.White.copy(alpha = 0.78f))
             }
         }
     )

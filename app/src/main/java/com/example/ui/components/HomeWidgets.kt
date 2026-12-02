@@ -70,8 +70,9 @@ import com.example.model.PhotoWidgetFrameStyle
 import com.example.ui.theme.AntiqueGoldDark
 import com.example.ui.theme.AntiqueGoldLight
 import com.example.ui.theme.CormorantGaramondFamily
-import com.example.ui.theme.ParchmentCream
-import com.example.ui.theme.ParchmentInk
+import com.example.ui.theme.DarkParchmentElevated
+import com.example.ui.theme.DarkParchmentInk
+import com.example.ui.theme.DarkParchmentSurface
 import com.example.ui.theme.PlayfairDisplayFamily
 import java.io.File
 import java.text.SimpleDateFormat
@@ -275,10 +276,10 @@ private val GildedFrameBorderBrush = Brush.linearGradient(
     listOf(AntiqueGoldLight, AntiqueGoldDark, AntiqueGoldLight, Color(0xFF5D4015))
 )
 private val ParchmentCalendarBrush = Brush.linearGradient(
-    listOf(ParchmentCream, Color(0xFFE3D3B8), Color(0xFFDFCCB0))
+    listOf(DarkParchmentSurface, DarkParchmentElevated, Color(0xFF16110D))
 )
 private val ParchmentQuoteBrush = Brush.linearGradient(
-    listOf(ParchmentCream, Color(0xFFE5D7C0))
+    listOf(DarkParchmentSurface, DarkParchmentElevated)
 )
 
 @Composable
@@ -477,7 +478,7 @@ fun InteractiveCalendarWidget(
             modifier = modifier
                 .clip(RoundedCornerShape(22.dp))
                 .background(ParchmentCalendarBrush)
-                .border(1.dp, AntiqueGoldDark.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
+                .border(1.dp, AntiqueGoldLight.copy(alpha = 0.32f), RoundedCornerShape(22.dp))
                 .clickable(onClick = onClick)
                 .padding(horizontal = 16.dp, vertical = 14.dp)
                 .testTag("widget_calendar_parchment")
@@ -497,12 +498,12 @@ fun InteractiveCalendarWidget(
                         fontStyle = FontStyle.Italic,
                         fontWeight = FontWeight.Bold,
                         fontSize = 44.sp,
-                        color = Color(0xFF7B242B)
+                        color = AntiqueGoldLight
                     )
                     Text(
                         text = yearMonth,
                         style = MaterialTheme.typography.labelMedium,
-                        color = ParchmentInk.copy(alpha = 0.8f)
+                        color = DarkParchmentInk.copy(alpha = 0.78f)
                     )
                 }
 
@@ -513,15 +514,15 @@ fun InteractiveCalendarWidget(
                         fontStyle = FontStyle.Italic,
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp,
-                        color = Color(0xFF7B242B)
+                        color = AntiqueGoldLight
                     )
                     CalendarGridRows(
                         leadingBlanks = leadingBlanks,
                         maxDay = maxDay,
                         today = today,
-                        textColor = ParchmentInk,
-                        todayBg = Color(0xFF7B242B),
-                        todayText = ParchmentCream
+                        textColor = DarkParchmentInk,
+                        todayBg = AntiqueGoldLight,
+                        todayText = DarkParchmentSurface
                     )
                 }
             }
@@ -750,7 +751,7 @@ fun ParchmentQuoteWidget(
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
             .background(ParchmentQuoteBrush)
-            .border(1.dp, AntiqueGoldDark.copy(alpha = 0.4f), RoundedCornerShape(20.dp))
+            .border(1.dp, AntiqueGoldLight.copy(alpha = 0.32f), RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 14.dp)
             .testTag("widget_parchment_quote")
@@ -766,7 +767,7 @@ fun ParchmentQuoteWidget(
                 fontStyle = FontStyle.Italic,
                 fontSize = 15.sp,
                 lineHeight = 20.sp,
-                color = ParchmentInk,
+                color = DarkParchmentInk,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -775,7 +776,7 @@ fun ParchmentQuoteWidget(
             Icon(
                 imageVector = Icons.Rounded.Edit,
                 contentDescription = "Edit quote",
-                tint = ParchmentInk.copy(alpha = 0.45f),
+                tint = DarkParchmentInk.copy(alpha = 0.55f),
                 modifier = Modifier.size(15.dp)
             )
         }

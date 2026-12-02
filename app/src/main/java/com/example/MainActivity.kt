@@ -25,6 +25,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -64,6 +65,7 @@ import com.example.ui.screens.IosLockScreenOverlay
 import com.example.ui.screens.RenameAppDialog
 import com.example.ui.screens.SpotlightSearchOverlay
 import com.example.ui.theme.AetherTheme
+import com.example.ui.theme.ObsidianBase
 import com.example.viewmodel.LauncherViewModel
 
 class MainActivity : ComponentActivity() {
@@ -83,6 +85,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.setBackgroundDrawableResource(android.R.color.black)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
@@ -245,7 +248,11 @@ class MainActivity : ComponentActivity() {
                 extractedSecondaryColor = uiState.config.extractedSecondaryColor
             ) {
                 CompositionLocalProvider(LocalAetherVisualConfig provides uiState.config) {
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(ObsidianBase)
+                    ) {
                         HomeWorkspaceScreen(
                             uiState = uiState,
                             appWidgetHost = appWidgetHost,
@@ -314,10 +321,13 @@ class MainActivity : ComponentActivity() {
                         AnimatedVisibility(
                             visible = uiState.showControlCenter,
                             enter = slideInVertically(
-                                initialOffsetY = { -it / 3 },
-                                animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
-                            ) + fadeIn(),
-                            exit = slideOutVertically(targetOffsetY = { -it / 3 }) + fadeOut()
+                                initialOffsetY = { -it / 4 },
+                                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+                            ) + fadeIn(tween(150)),
+                            exit = slideOutVertically(
+                                targetOffsetY = { -it / 4 },
+                                animationSpec = tween(140)
+                            ) + fadeOut(tween(130))
                         ) {
                             ControlCenterOverlay(
                                 uiState = uiState,
@@ -374,10 +384,13 @@ class MainActivity : ComponentActivity() {
                         AnimatedVisibility(
                             visible = uiState.showCustomizationStudio,
                             enter = slideInVertically(
-                                initialOffsetY = { it / 3 },
-                                animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
-                            ) + fadeIn(),
-                            exit = slideOutVertically(targetOffsetY = { it / 3 }) + fadeOut()
+                                initialOffsetY = { it / 4 },
+                                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+                            ) + fadeIn(tween(150)),
+                            exit = slideOutVertically(
+                                targetOffsetY = { it / 4 },
+                                animationSpec = tween(140)
+                            ) + fadeOut(tween(130))
                         ) {
                             CustomizationStudioSheet(
                                 uiState = uiState,

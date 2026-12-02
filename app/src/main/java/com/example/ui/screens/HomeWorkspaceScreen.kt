@@ -63,6 +63,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -120,6 +121,7 @@ import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.WallpaperBackdrop
 import com.example.ui.components.resolveIconShape
 import com.example.ui.theme.CormorantGaramondFamily
+import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.PlayfairDisplayFamily
 import com.example.ui.theme.PlusJakartaSansFamily
 import com.example.ui.theme.SpaceGroteskFamily
@@ -309,7 +311,7 @@ fun HomeWorkspaceScreen(
 
                 HorizontalPager(
                     state = pagerState,
-                    beyondViewportPageCount = 1,
+                    beyondViewportPageCount = 2,
                     key = { page ->
                         when {
                             page == 0 -> "today_view"
@@ -320,8 +322,8 @@ fun HomeWorkspaceScreen(
                     flingBehavior = PagerDefaults.flingBehavior(
                         state = pagerState,
                         snapAnimationSpec = spring(
-                            dampingRatio = 0.90f,
-                            stiffness = Spring.StiffnessMedium
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow
                         )
                     ),
                     modifier = Modifier.fillMaxSize()
@@ -582,7 +584,9 @@ private fun DockAppLibraryTile(
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    val shape = resolveIconShape(config.iconShape, config.iconCornerRadiusFraction)
+    val shape = remember(config.iconShape, config.iconCornerRadiusFraction) {
+        resolveIconShape(config.iconShape, config.iconCornerRadiusFraction)
+    }
     val iconSize = config.iconCustomSizeDp.coerceIn(44f, 64f).dp
     Box(
         modifier = Modifier
@@ -1262,23 +1266,35 @@ private fun QuoteEditDialog(
     var text by remember(currentQuote) { mutableStateOf(currentQuote) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit Daily Quote") },
+        containerColor = ObsidianSurface,
+        titleContentColor = Color.White,
+        textContentColor = Color(0xFFD6DCE8),
+        title = { Text("Edit Daily Quote", color = Color.White) },
         text = {
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
                 label = { Text("Quote or affirmation") },
-                maxLines = 3
+                maxLines = 3,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.28f),
+                    focusedLabelColor = MaterialTheme.colorScheme.primary,
+                    unfocusedLabelColor = Color.White.copy(alpha = 0.65f),
+                    cursorColor = MaterialTheme.colorScheme.primary
+                )
             )
         },
         confirmButton = {
             TextButton(onClick = { onSave(text.ifBlank { "Happy Every Day — Live in your own confidence" }) }) {
-                Text("Save")
+                Text("Save", color = MaterialTheme.colorScheme.primary)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text("Cancel", color = Color.White.copy(alpha = 0.78f))
             }
         }
     )

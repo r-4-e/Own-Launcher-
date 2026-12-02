@@ -115,15 +115,31 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private fun observeConfig() {
         viewModelScope.launch {
             var didInitialExtract = false
+            var lastCustomLabels: Map<String, String>? = null
+            var lastOverlayEnabled: Boolean? = null
+            var lastLockServiceEnabled: Boolean? = null
             prefsRepo.configFlow.collect { config ->
+                val labelsChanged = lastCustomLabels != config.customLabels
+                lastCustomLabels = config.customLabels
                 _uiState.update { state ->
-                    val updatedApps = state.allApps.map { app ->
-                        app.copy(customLabel = config.customLabels[app.packageName])
+                    val nextApps = if (labelsChanged && state.allApps.isNotEmpty()) {
+                        state.allApps.map { app ->
+                            val nextLabel = config.customLabels[app.packageName]
+                            if (app.customLabel == nextLabel) app else app.copy(customLabel = nextLabel)
+                        }
+                    } else {
+                        state.allApps
                     }
-                    state.copy(config = config, allApps = updatedApps)
+                    state.copy(config = config, allApps = nextApps)
                 }
-                AetherFloatingOverlayService.sync(getApplication(), config.alwaysOnOverlayEnabled)
-                AetherLockScreenService.sync(getApplication(), config.defaultLockScreenEnabled)
+                if (lastOverlayEnabled != config.alwaysOnOverlayEnabled) {
+                    lastOverlayEnabled = config.alwaysOnOverlayEnabled
+                    AetherFloatingOverlayService.sync(getApplication(), config.alwaysOnOverlayEnabled)
+                }
+                if (lastLockServiceEnabled != config.defaultLockScreenEnabled) {
+                    lastLockServiceEnabled = config.defaultLockScreenEnabled
+                    AetherLockScreenService.sync(getApplication(), config.defaultLockScreenEnabled)
+                }
                 if (config.lockDepthEffect) {
                     launch(Dispatchers.Default) {
                         warmLockDepthCutoutCache(getApplication(), config)

@@ -69,6 +69,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -649,50 +650,62 @@ private fun CircularLiquidGlassColon(
     totalHeightDp: androidx.compose.ui.unit.Dp,
     modifier: Modifier = Modifier
 ) {
-    Canvas(
+    val fillColors = remember(tintColor) {
+        listOf(
+            Color.White.copy(alpha = 0.78f),
+            tintColor.copy(alpha = 0.24f),
+            Color.White.copy(alpha = 0.42f)
+        )
+    }
+    val strokeColors = remember {
+        listOf(
+            Color.White.copy(alpha = 0.96f),
+            Color.White.copy(alpha = 0.42f)
+        )
+    }
+    Box(
         modifier = modifier
             .width(16.dp)
             .height(totalHeightDp * 0.72f)
-    ) {
-        val radius = 6.2.dp.toPx().coerceAtMost(size.width * 0.42f)
-        val cx = size.width / 2f
-        val topCy = size.height * 0.34f
-        val botCy = size.height * 0.66f
-        val centers = listOf(topCy, botCy)
-        centers.forEach { cy ->
-            drawCircle(
-                color = Color.Black.copy(alpha = 0.22f),
-                radius = radius,
-                center = Offset(cx, cy + 1.5.dp.toPx())
-            )
-            drawCircle(
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.78f),
-                        tintColor.copy(alpha = 0.24f),
-                        Color.White.copy(alpha = 0.42f)
-                    ),
-                    start = Offset(cx - radius, cy - radius),
-                    end = Offset(cx + radius, cy + radius)
-                ),
-                radius = radius,
-                center = Offset(cx, cy)
-            )
-            drawCircle(
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.96f),
-                        Color.White.copy(alpha = 0.42f)
-                    ),
-                    start = Offset(cx - radius, cy - radius),
-                    end = Offset(cx + radius, cy + radius)
-                ),
-                radius = radius,
-                center = Offset(cx, cy),
-                style = Stroke(width = 1.25.dp.toPx())
-            )
-        }
-    }
+            .drawWithCache {
+                val radius = 6.2.dp.toPx().coerceAtMost(size.width * 0.42f)
+                val cx = size.width / 2f
+                val topCy = size.height * 0.34f
+                val botCy = size.height * 0.66f
+                val shadowOffset = 1.5.dp.toPx()
+                val strokeStyle = Stroke(width = 1.25.dp.toPx())
+                val shadowColor = Color.Black.copy(alpha = 0.22f)
+                val dots = listOf(topCy, botCy).map { cy ->
+                    val start = Offset(cx - radius, cy - radius)
+                    val end = Offset(cx + radius, cy + radius)
+                    Triple(
+                        cy,
+                        Brush.linearGradient(colors = fillColors, start = start, end = end),
+                        Brush.linearGradient(colors = strokeColors, start = start, end = end)
+                    )
+                }
+                onDrawBehind {
+                    dots.forEach { (cy, fillBrush, strokeBrush) ->
+                        drawCircle(
+                            color = shadowColor,
+                            radius = radius,
+                            center = Offset(cx, cy + shadowOffset)
+                        )
+                        drawCircle(
+                            brush = fillBrush,
+                            radius = radius,
+                            center = Offset(cx, cy)
+                        )
+                        drawCircle(
+                            brush = strokeBrush,
+                            radius = radius,
+                            center = Offset(cx, cy),
+                            style = strokeStyle
+                        )
+                    }
+                }
+            }
+    )
 }
 
 /**

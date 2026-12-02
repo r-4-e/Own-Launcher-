@@ -1,9 +1,11 @@
 package com.example
 
 import android.app.KeyguardManager
+import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -11,6 +13,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -20,6 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.LocalAetherVisualConfig
 import com.example.ui.screens.IosLockScreenOverlay
 import com.example.ui.theme.AetherTheme
+import com.example.ui.theme.ObsidianBase
 import com.example.viewmodel.LauncherViewModel
 
 class LockScreenActivity : ComponentActivity() {
@@ -27,6 +31,9 @@ class LockScreenActivity : ComponentActivity() {
     companion object {
         @Volatile
         var isShowing: Boolean = false
+
+        @Volatile
+        var lastUnlockedAtMs: Long = 0L
     }
 
     private val viewModel: LauncherViewModel by viewModels()
@@ -34,6 +41,7 @@ class LockScreenActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         isShowing = true
+        window.setBackgroundDrawableResource(android.R.color.black)
 
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
@@ -42,13 +50,9 @@ class LockScreenActivity : ComponentActivity() {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
-            setTurnScreenOn(true)
         } else {
             @Suppress("DEPRECATION")
-            window.addFlags(
-                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-            )
+            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
 
@@ -67,7 +71,11 @@ class LockScreenActivity : ComponentActivity() {
                 extractedSecondaryColor = uiState.config.extractedSecondaryColor
             ) {
                 CompositionLocalProvider(LocalAetherVisualConfig provides uiState.config) {
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(ObsidianBase)
+                    ) {
                         IosLockScreenOverlay(
                             uiState = uiState,
                             onUnlock = { unlockAndFinish() },
@@ -103,11 +111,26 @@ class LockScreenActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        isShowing = true
+        viewModel.refreshTelemetryNow()
+        viewModel.refreshLiveActivityNow()
+    }
+
     override fun onResume() {
         super.onResume()
         isShowing = true
         viewModel.refreshTelemetryNow()
         viewModel.refreshLiveActivityNow()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (isFinishing) {
+            isShowing = false
+        }
     }
 
     override fun onDestroy() {
@@ -117,6 +140,7 @@ class LockScreenActivity : ComponentActivity() {
 
     private fun unlockAndFinish() {
         isShowing = false
+        lastUnlockedAtMs = SystemClock.elapsedRealtime()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val km = getSystemService(KeyguardManager::class.java)
             if (km?.isKeyguardLocked == true && !km.isKeyguardSecure) {

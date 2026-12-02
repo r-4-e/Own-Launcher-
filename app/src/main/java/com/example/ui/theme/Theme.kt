@@ -78,7 +78,7 @@ fun AetherTheme(
             onPrimaryContainer = Color.White,
             secondary = secondaryAccent,
             onSecondary = Color(0xFF140E08),
-            secondaryContainer = secondaryAccent.copy(alpha = 0.20f),
+            secondaryContainer = secondaryAccent.copy(alpha = 0.24f),
             onSecondaryContainer = Color.White,
             tertiary = CrimsonVelvet,
             background = ObsidianBase,
@@ -87,6 +87,15 @@ fun AetherTheme(
             onSurface = Color.White,
             surfaceVariant = ObsidianSurfaceVariant,
             onSurfaceVariant = Color(0xFFD6CEC2),
+            surfaceContainerLowest = ObsidianBase,
+            surfaceContainerLow = ObsidianSurface,
+            surfaceContainer = ObsidianSurfaceVariant,
+            surfaceContainerHigh = Color(0xFF202A42),
+            surfaceContainerHighest = Color(0xFF28334F),
+            error = Color(0xFFF87171),
+            onError = Color(0xFF2B0909),
+            errorContainer = Color(0xFF5C1920),
+            onErrorContainer = Color(0xFFFECACA),
             outline = GlassStrokeSoft
         )
     }
