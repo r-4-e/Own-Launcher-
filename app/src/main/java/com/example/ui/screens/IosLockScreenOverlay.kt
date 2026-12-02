@@ -21,6 +21,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -145,9 +146,9 @@ fun IosLockScreenOverlay(
     }
 
     val timeFmt = remember(config.use24HourClock) {
-        SimpleDateFormat(if (config.use24HourClock) "HH:mm" else "H:mm", Locale.getDefault())
+        SimpleDateFormat(if (config.use24HourClock) "HH:mm" else "hh:mm", Locale.getDefault())
     }
-    val dateFmt = remember { SimpleDateFormat("EEE MMM d", Locale.getDefault()) }
+    val dateFmt = remember { SimpleDateFormat("EEE d MMM", Locale.getDefault()) }
 
     var isCustomizing by remember(startInCustomizeMode) { mutableStateOf(startInCustomizeMode) }
     var draftScale by remember(config.lockClockScale, isCustomizing) { mutableFloatStateOf(config.lockClockScale) }
@@ -195,6 +196,7 @@ fun IosLockScreenOverlay(
     )
 
     val clockTintColor = when (config.lockWallpaperPreset) {
+        LockWallpaperPreset.CREATION_HANDS -> Color(0xFFF6E7D2)
         LockWallpaperPreset.ANGEL_ASCENSION -> Color(0xFFF3D5A5)
         LockWallpaperPreset.CRIMSON_VELVET -> Color(0xFFFDE68A)
         LockWallpaperPreset.SEPIA_RENAISSANCE -> Color(0xFFE7CBA0)
@@ -206,7 +208,7 @@ fun IosLockScreenOverlay(
         (liveActivity.isMusicPlaying || liveActivity.musicTitle.isNotBlank())
     val mediaActive = hasRealMedia || uiState.timerState.mediaPlaying
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .offset { IntOffset(0, animatedOffsetY.roundToInt()) }
@@ -252,27 +254,38 @@ fun IosLockScreenOverlay(
             modifier = Modifier.fillMaxSize()
         )
 
-        // Subtle atmospheric legibility vignette (lighter in middle so angel/subject radiates cleanly)
+        // Subtle atmospheric legibility vignette (keeps hands & angel radiant while anchoring controls)
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color.Black.copy(alpha = 0.24f),
+                            Color.Black.copy(alpha = 0.20f),
                             Color.Transparent,
                             Color.Transparent,
-                            Color.Black.copy(alpha = 0.42f)
+                            Color.Black.copy(alpha = 0.36f)
                         )
                     )
                 )
         )
 
-        // 2. Clock Layer (sits behind foreground Depth Cutout!)
+        val screenHeightDp = maxHeight
+        val dateTopPadding = if (isCustomizing) {
+            statusTop + 56.dp
+        } else {
+            val proportional = screenHeightDp * 0.088f
+            val minSafe = statusTop + 10.dp
+            if (proportional > minSafe) proportional else minSafe
+        }
+        val targetClockHeight = (screenHeightDp * 0.435f * (effectiveScale / 1.75f))
+            .coerceIn(145.dp, screenHeightDp * 0.54f)
+
+        // 2. Giant iOS 26 Liquid Glass Clock Layer (sits behind foreground hands Depth Cutout!)
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = statusTop + if (isCustomizing) 54.dp else 18.dp),
+                .padding(top = dateTopPadding),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             LiquidGlassLockClock(
@@ -287,7 +300,8 @@ fun IosLockScreenOverlay(
                 onClockScaleChange = { draftScale = it },
                 onDateWidgetClick = if (isCustomizing) {
                     { draftTopWidget = !draftTopWidget }
-                } else null
+                } else null,
+                targetClockHeightDp = targetClockHeight
             )
         }
 
@@ -555,114 +569,85 @@ fun IosLockScreenOverlay(
                     }
                 }
 
-                // Bottom Bar: Flashlight (Left) | Unlock / Dynamic Pill (Center) | Camera (Right)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                // Bottom Bar: Authentic iOS 26 Flashlight (Left) | Clean Home Bar (Center) | Camera (Right)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp)
                 ) {
-                    Surface(
-                        onClick = onToggleTorch,
-                        shape = CircleShape,
-                        color = if (uiState.telemetry.torchEnabled) {
-                            Color.White
-                        } else {
-                            Color.Black.copy(alpha = 0.42f)
-                        },
-                        modifier = Modifier
-                            .size(52.dp)
-                            .border(0.9.dp, Color.White.copy(alpha = 0.34f), CircleShape)
-                            .testTag("lock_torch_button")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (uiState.telemetry.torchEnabled) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
-                                contentDescription = "Flashlight",
-                                tint = if (uiState.telemetry.torchEnabled) Color(0xFF0B1120) else Color.White
+                        Surface(
+                            onClick = onToggleTorch,
+                            shape = CircleShape,
+                            color = if (uiState.telemetry.torchEnabled) {
+                                Color.White
+                            } else {
+                                Color.Black.copy(alpha = 0.34f)
+                            },
+                            modifier = Modifier
+                                .size(52.dp)
+                                .border(0.9.dp, Color.White.copy(alpha = 0.38f), CircleShape)
+                                .testTag("lock_torch_button")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (uiState.telemetry.torchEnabled) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
+                                    contentDescription = "Flashlight",
+                                    tint = if (uiState.telemetry.torchEnabled) Color(0xFF0B1120) else Color.White
+                                )
+                            }
+                        }
+
+                        if (isCustomizing) {
+                            Text(
+                                text = "Dynamic",
+                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                                color = Color.White.copy(alpha = 0.92f)
                             )
+                        } else {
+                            Spacer(modifier = Modifier.width(1.dp))
+                        }
+
+                        Surface(
+                            onClick = { requestUnlock(onOpenCamera) },
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.34f),
+                            modifier = Modifier
+                                .size(52.dp)
+                                .border(0.9.dp, Color.White.copy(alpha = 0.38f), CircleShape)
+                                .testTag("lock_camera_button")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CameraAlt,
+                                    contentDescription = "Open Camera",
+                                    tint = Color.White
+                                )
+                            }
                         }
                     }
 
-                    if (isCustomizing) {
-                        Text(
-                            text = "Dynamic",
-                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
-                            color = Color.White.copy(alpha = 0.92f)
-                        )
-                    } else {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                    if (!isCustomizing) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(top = 42.dp)
+                                .clip(CircleShape)
+                                .clickable { requestUnlock(onUnlock) }
+                                .padding(horizontal = 24.dp, vertical = 6.dp)
+                                .testTag("lock_unlock_pill"),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                LiquidGlassSurface(
-                                    shape = CircleShape,
-                                    glassIntensity = config.glassIntensity,
-                                    specularBorders = true,
-                                    blendPreset = config.blendPreset,
-                                    modifier = Modifier
-                                        .clickable { requestUnlock(onUnlock) }
-                                        .testTag("lock_unlock_pill")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        Icon(Icons.Rounded.KeyboardArrowUp, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                        Text("Unlock", style = MaterialTheme.typography.labelLarge, color = Color.White)
-                                    }
-                                }
-
-                                Surface(
-                                    onClick = {
-                                        draftScale = config.lockClockScale
-                                        draftDepth = config.lockDepthEffect
-                                        draftTopWidget = config.lockShowTopWidget
-                                        draftBottomWidgets = config.lockShowBottomWidgets
-                                        draftNotifStyle = config.lockNotificationStyle
-                                        isCustomizing = true
-                                    },
-                                    shape = CircleShape,
-                                    color = Color.Black.copy(alpha = 0.38f),
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .border(0.8.dp, Color.White.copy(alpha = 0.32f), CircleShape)
-                                        .testTag("lock_customize_button")
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Rounded.Tune, contentDescription = "Customize Lock Screen", tint = Color.White, modifier = Modifier.size(18.dp))
-                                    }
-                                }
-                            }
-
                             Box(
                                 modifier = Modifier
-                                    .width(126.dp)
-                                    .height(4.dp)
+                                    .width(136.dp)
+                                    .height(5.dp)
                                     .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.72f))
-                            )
-                        }
-                    }
-
-                    Surface(
-                        onClick = { requestUnlock(onOpenCamera) },
-                        shape = CircleShape,
-                        color = Color.Black.copy(alpha = 0.42f),
-                        modifier = Modifier
-                            .size(52.dp)
-                            .border(0.9.dp, Color.White.copy(alpha = 0.34f), CircleShape)
-                            .testTag("lock_camera_button")
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.CameraAlt,
-                                contentDescription = "Open Camera",
-                                tint = Color.White
+                                    .background(Color.White.copy(alpha = 0.88f))
                             )
                         }
                     }
@@ -736,7 +721,7 @@ private fun LockWallpaperLayer(
                 )
             } else {
                 Image(
-                    painter = painterResource(id = targetRes ?: R.drawable.img_lock_angel_ascension),
+                    painter = painterResource(id = targetRes ?: R.drawable.img_lock_creation_hands),
                     contentDescription = "Lock screen artwork",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()

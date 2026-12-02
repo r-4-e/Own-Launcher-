@@ -115,8 +115,8 @@ import kotlin.math.roundToInt
 private object LockDepthMaskLruCache {
     private val cache = LruCache<String, ImageBitmap>(4)
 
-    fun key(resId: Int?, filePath: String?, isAngel: Boolean): String =
-        "${resId ?: 0}|${filePath.orEmpty()}|$isAngel"
+    fun key(resId: Int?, filePath: String?, preset: LockWallpaperPreset): String =
+        "${resId ?: 0}|${filePath.orEmpty()}|${preset.name}"
 
     fun get(key: String): ImageBitmap? = cache.get(key)
 
@@ -128,14 +128,14 @@ private object LockDepthMaskLruCache {
 fun warmLockDepthCutoutCache(context: Context, config: LauncherConfig) {
     if (!config.lockDepthEffect) return
     val (resId, filePath) = resolveLockWallpaperSource(config)
-    val isAngel = config.lockWallpaperPreset == LockWallpaperPreset.ANGEL_ASCENSION
-    val cacheKey = LockDepthMaskLruCache.key(resId, filePath, isAngel)
+    val preset = config.lockWallpaperPreset
+    val cacheKey = LockDepthMaskLruCache.key(resId, filePath, preset)
     if (LockDepthMaskLruCache.get(cacheKey) != null) return
     buildDepthForegroundCutout(
         context = context,
         resId = resId,
         filePath = filePath,
-        isAngelPreset = isAngel
+        preset = preset
     )?.let { LockDepthMaskLruCache.put(cacheKey, it) }
 }
 
@@ -144,6 +144,7 @@ fun warmLockDepthCutoutCache(context: Context, config: LauncherConfig) {
  */
 fun resolveLockWallpaperSource(config: LauncherConfig): Pair<Int?, String?> {
     return when (config.lockWallpaperPreset) {
+        LockWallpaperPreset.CREATION_HANDS -> R.drawable.img_lock_creation_hands to null
         LockWallpaperPreset.ANGEL_ASCENSION -> R.drawable.img_lock_angel_ascension to null
         LockWallpaperPreset.MATCH_HOME -> {
             if (config.wallpaperPreset == WallpaperPreset.CUSTOM_PHOTO) {
@@ -156,7 +157,7 @@ fun resolveLockWallpaperSource(config: LauncherConfig): Pair<Int?, String?> {
                     WallpaperPreset.AURORA_GLASS -> R.drawable.img_wallpaper_aurora_glass
                     WallpaperPreset.OBSIDIAN_PRISM -> R.drawable.img_wallpaper_obsidian_prism
                     WallpaperPreset.SOLAR_SILK -> R.drawable.img_wallpaper_solar_silk
-                    WallpaperPreset.CUSTOM_PHOTO -> R.drawable.img_lock_angel_ascension
+                    WallpaperPreset.CUSTOM_PHOTO -> R.drawable.img_lock_creation_hands
                 }
                 res to null
             }
@@ -168,15 +169,15 @@ fun resolveLockWallpaperSource(config: LauncherConfig): Pair<Int?, String?> {
         LockWallpaperPreset.OCHRE_FRESCO -> R.drawable.img_wallpaper_ochre_fresco to null
         LockWallpaperPreset.CUSTOM_PHOTO -> {
             if (!config.customLockWallpaperPath.isNullOrBlank()) null to config.customLockWallpaperPath
-            else R.drawable.img_lock_angel_ascension to null
+            else R.drawable.img_lock_creation_hands to null
         }
     }
 }
 
 /**
  * Computes and caches an alpha-masked foreground cutout bitmap on Dispatchers.Default so
- * foreground subjects (like the angel's raised arm, head, and wings or curved waves) naturally
- * overlap the bottom edge of the giant stretched Liquid Glass clock digits.
+ * foreground subjects (like the Creation hands or angel wings) naturally overlap the lower
+ * 20%-25% of the giant stretched Liquid Glass clock digits.
  */
 @Composable
 fun rememberLockDepthCutoutBitmap(
@@ -192,9 +193,9 @@ fun rememberLockDepthCutoutBitmap(
     ) {
         resolveLockWallpaperSource(config)
     }
-    val isAngel = config.lockWallpaperPreset == LockWallpaperPreset.ANGEL_ASCENSION
-    val cacheKey = remember(resId, filePath, isAngel) {
-        LockDepthMaskLruCache.key(resId, filePath, isAngel)
+    val preset = config.lockWallpaperPreset
+    val cacheKey = remember(resId, filePath, preset) {
+        LockDepthMaskLruCache.key(resId, filePath, preset)
     }
     val preCached = remember(enabled, cacheKey) {
         if (enabled) LockDepthMaskLruCache.get(cacheKey) else null
@@ -213,7 +214,7 @@ fun rememberLockDepthCutoutBitmap(
                     context = context,
                     resId = resId,
                     filePath = filePath,
-                    isAngelPreset = isAngel
+                    preset = preset
                 )?.also { LockDepthMaskLruCache.put(cacheKey, it) }
             }
         }
@@ -225,8 +226,21 @@ private fun buildDepthForegroundCutout(
     context: Context,
     resId: Int?,
     filePath: String?,
-    isAngelPreset: Boolean
+    preset: LockWallpaperPreset
 ): ImageBitmap? {
+    if (preset == LockWallpaperPreset.CREATION_HANDS) {
+        return runCatching {
+            val decodeOpts = BitmapFactory.Options().apply {
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            BitmapFactory.decodeResource(
+                context.resources,
+                R.drawable.img_lock_creation_hands_fg,
+                decodeOpts
+            )?.asImageBitmap()
+        }.getOrNull()
+    }
+    val isAngelPreset = preset == LockWallpaperPreset.ANGEL_ASCENSION
     return runCatching {
         val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         when {
@@ -328,8 +342,8 @@ private fun buildDepthForegroundCutout(
 }
 
 /**
- * Giant condensed vertically-stretched iOS 26 Liquid Glass clock with specular edge highlight
- * and optional interactive resize frame + curved bottom-right drag handle in Customize Mode.
+ * Giant condensed vertically-stretched iOS 26 Liquid Glass clock with diagonal specular refraction,
+ * circular glass colon dots, and optional resize frame + drag handle in Customize Mode.
  */
 @Composable
 fun LiquidGlassLockClock(
@@ -343,6 +357,7 @@ fun LiquidGlassLockClock(
     isCustomizing: Boolean,
     onClockScaleChange: (Float) -> Unit,
     onDateWidgetClick: (() -> Unit)? = null,
+    targetClockHeightDp: androidx.compose.ui.unit.Dp? = null,
     modifier: Modifier = Modifier
 ) {
     val safeScale = clockScale.coerceIn(1.00f, 2.10f)
@@ -353,6 +368,15 @@ fun LiquidGlassLockClock(
     )
     val density = LocalDensity.current
 
+    val parts = remember(timeText) {
+        val idx = timeText.indexOf(':')
+        if (idx in 1 until timeText.lastIndex) {
+            timeText.substring(0, idx) to timeText.substring(idx + 1)
+        } else {
+            timeText to ""
+        }
+    }
+
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -361,10 +385,18 @@ fun LiquidGlassLockClock(
             Icon(
                 imageVector = Icons.Rounded.Lock,
                 contentDescription = "Locked",
-                tint = Color.White.copy(alpha = 0.90f),
+                tint = Color.White.copy(alpha = 0.86f),
                 modifier = Modifier
-                    .padding(bottom = 4.dp)
-                    .size(16.dp)
+                    .padding(bottom = 3.dp)
+                    .size(14.dp)
+            )
+        }
+
+        val dateShadow = remember {
+            androidx.compose.ui.graphics.Shadow(
+                color = Color.Black.copy(alpha = 0.36f),
+                offset = Offset(0f, 2f),
+                blurRadius = 6f
             )
         }
 
@@ -394,7 +426,8 @@ fun LiquidGlassLockClock(
                         fontFamily = PlusJakartaSansFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 18.sp,
-                        color = Color.White.copy(alpha = 0.94f)
+                        color = Color.White.copy(alpha = 0.96f),
+                        shadow = dateShadow
                     )
                 )
                 if (topBadgeText.isNotBlank()) {
@@ -404,7 +437,8 @@ fun LiquidGlassLockClock(
                             fontFamily = PlusJakartaSansFamily,
                             fontWeight = FontWeight.Medium,
                             fontSize = 16.sp,
-                            color = Color.White.copy(alpha = 0.88f)
+                            color = Color.White.copy(alpha = 0.90f),
+                            shadow = dateShadow
                         )
                     )
                 }
@@ -416,7 +450,8 @@ fun LiquidGlassLockClock(
                     fontFamily = PlusJakartaSansFamily,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 19.sp,
-                    color = Color.White.copy(alpha = 0.94f)
+                    color = Color.White.copy(alpha = 0.96f),
+                    shadow = dateShadow
                 ),
                 modifier = Modifier.clickable(enabled = onDateWidgetClick != null) {
                     onDateWidgetClick?.invoke()
@@ -426,10 +461,10 @@ fun LiquidGlassLockClock(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        val baseHeightDp = (118f * animatedScale).dp
+        val baseHeightDp = targetClockHeightDp ?: (142f * animatedScale).dp
         val clockBoxModifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp)
+            .padding(horizontal = 8.dp)
             .height(baseHeightDp)
             .then(
                 if (isCustomizing) {
@@ -452,70 +487,81 @@ fun LiquidGlassLockClock(
             val digitBaseStyle = remember(tintColor) {
                 TextStyle(
                     fontFamily = SpaceGroteskFamily,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 132.sp,
-                    lineHeight = 128.sp,
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 148.sp,
+                    lineHeight = 148.sp,
                     letterSpacing = (-6).sp
                 )
             }
 
+            // Diagonal iOS 26 Liquid Glass refractive sheen + translucent body
             val glassFillBrush = remember(tintColor) {
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.54f),
-                        tintColor.copy(alpha = 0.22f),
-                        Color.White.copy(alpha = 0.14f),
-                        Color.White.copy(alpha = 0.42f)
-                    )
+                Brush.linearGradient(
+                    colorStops = arrayOf(
+                        0.00f to Color.White.copy(alpha = 0.36f),
+                        0.28f to tintColor.copy(alpha = 0.16f),
+                        0.43f to Color.White.copy(alpha = 0.72f),
+                        0.50f to Color.White.copy(alpha = 0.24f),
+                        0.72f to tintColor.copy(alpha = 0.14f),
+                        1.00f to Color.White.copy(alpha = 0.38f)
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(260f, 380f)
                 )
             }
 
             val glassStrokeBrush = remember(tintColor) {
                 Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.95f),
-                        tintColor.copy(alpha = 0.54f),
-                        Color.White.copy(alpha = 0.34f),
-                        Color.White.copy(alpha = 0.88f)
-                    )
+                        Color.White.copy(alpha = 0.96f),
+                        tintColor.copy(alpha = 0.55f),
+                        Color.White.copy(alpha = 0.28f),
+                        Color.White.copy(alpha = 0.92f)
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(240f, 360f)
                 )
             }
 
-            Box(
-                modifier = Modifier.graphicsLayer {
-                    scaleX = 0.65f
-                    scaleY = animatedScale
-                },
-                contentAlignment = Alignment.Center
+            val strokePx = with(density) { 1.35.dp.toPx() }
+            val verticalStretch = if (targetClockHeightDp != null) {
+                (targetClockHeightDp.value / 138f).coerceIn(1.0f, 2.55f)
+            } else {
+                animatedScale
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
             ) {
-                Text(
-                    text = timeText,
-                    maxLines = 1,
-                    softWrap = false,
-                    style = digitBaseStyle.copy(color = Color.Black.copy(alpha = 0.18f)),
-                    modifier = Modifier.offset(y = 2.dp)
+                LiquidGlassDigitGroup(
+                    text = parts.first,
+                    scaleXVal = 0.62f,
+                    scaleYVal = verticalStretch,
+                    baseStyle = digitBaseStyle,
+                    fillBrush = glassFillBrush,
+                    strokeBrush = glassStrokeBrush,
+                    strokePx = strokePx
                 )
-                Text(
-                    text = timeText,
-                    maxLines = 1,
-                    softWrap = false,
-                    style = digitBaseStyle.copy(brush = glassFillBrush)
-                )
-                Text(
-                    text = timeText,
-                    maxLines = 1,
-                    softWrap = false,
-                    style = digitBaseStyle.copy(
-                        brush = glassStrokeBrush,
-                        drawStyle = Stroke(
-                            width = with(density) { 1.6.dp.toPx() },
-                            join = StrokeJoin.Round
-                        )
+                if (parts.second.isNotEmpty()) {
+                    CircularLiquidGlassColon(
+                        tintColor = tintColor,
+                        totalHeightDp = baseHeightDp,
+                        modifier = Modifier.padding(horizontal = 2.dp)
                     )
-                )
+                    LiquidGlassDigitGroup(
+                        text = parts.second,
+                        scaleXVal = 0.62f,
+                        scaleYVal = verticalStretch,
+                        baseStyle = digitBaseStyle,
+                        fillBrush = glassFillBrush,
+                        strokeBrush = glassStrokeBrush,
+                        strokePx = strokePx
+                    )
+                }
             }
 
-            // Customize mode bottom-right curved drag handle (matching iOS 26 reference #5)
+            // Customize mode bottom-right curved drag handle
             if (isCustomizing) {
                 var liveScale by remember(clockScale) { mutableFloatStateOf(clockScale) }
                 Box(
@@ -548,6 +594,103 @@ fun LiquidGlassLockClock(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LiquidGlassDigitGroup(
+    text: String,
+    scaleXVal: Float,
+    scaleYVal: Float,
+    baseStyle: TextStyle,
+    fillBrush: Brush,
+    strokeBrush: Brush,
+    strokePx: Float
+) {
+    Box(
+        modifier = Modifier.graphicsLayer {
+            scaleX = scaleXVal
+            scaleY = scaleYVal
+        },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            maxLines = 1,
+            softWrap = false,
+            style = baseStyle.copy(color = Color.Black.copy(alpha = 0.22f)),
+            modifier = Modifier.offset(y = 2.dp)
+        )
+        Text(
+            text = text,
+            maxLines = 1,
+            softWrap = false,
+            style = baseStyle.copy(brush = fillBrush)
+        )
+        Text(
+            text = text,
+            maxLines = 1,
+            softWrap = false,
+            style = baseStyle.copy(
+                brush = strokeBrush,
+                drawStyle = Stroke(
+                    width = strokePx,
+                    join = StrokeJoin.Round
+                )
+            )
+        )
+    }
+}
+
+@Composable
+private fun CircularLiquidGlassColon(
+    tintColor: Color,
+    totalHeightDp: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier
+) {
+    Canvas(
+        modifier = modifier
+            .width(16.dp)
+            .height(totalHeightDp * 0.72f)
+    ) {
+        val radius = 6.2.dp.toPx().coerceAtMost(size.width * 0.42f)
+        val cx = size.width / 2f
+        val topCy = size.height * 0.34f
+        val botCy = size.height * 0.66f
+        val centers = listOf(topCy, botCy)
+        centers.forEach { cy ->
+            drawCircle(
+                color = Color.Black.copy(alpha = 0.22f),
+                radius = radius,
+                center = Offset(cx, cy + 1.5.dp.toPx())
+            )
+            drawCircle(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.78f),
+                        tintColor.copy(alpha = 0.24f),
+                        Color.White.copy(alpha = 0.42f)
+                    ),
+                    start = Offset(cx - radius, cy - radius),
+                    end = Offset(cx + radius, cy + radius)
+                ),
+                radius = radius,
+                center = Offset(cx, cy)
+            )
+            drawCircle(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.96f),
+                        Color.White.copy(alpha = 0.42f)
+                    ),
+                    start = Offset(cx - radius, cy - radius),
+                    end = Offset(cx + radius, cy + radius)
+                ),
+                radius = radius,
+                center = Offset(cx, cy),
+                style = Stroke(width = 1.25.dp.toPx())
+            )
         }
     }
 }
@@ -914,58 +1057,30 @@ fun LockScreenNotificationStack(
     ) {
         if (!hasNotificationAccess) {
             LiquidGlassSurface(
-                shape = RoundedCornerShape(24.dp),
-                glassIntensity = 0.72f,
+                shape = CircleShape,
+                glassIntensity = 0.68f,
                 specularBorders = true,
                 tintColor = Color(0xFF141824),
                 modifier = Modifier
-                    .fillMaxWidth()
                     .clickable(onClick = onEnableNotificationAccess)
                     .testTag("lock_enable_notif_banner")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.NotificationsActive,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Mirror Phone Notifications",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Color.White
-                        )
-                        Text(
-                            text = "Tap to allow notification access for live iOS alerts",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.74f),
-                            maxLines = 2
-                        )
-                    }
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.20f)
-                    ) {
-                        Text(
-                            text = "Allow",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.NotificationsActive,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = "Allow Notifications",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White
+                    )
                 }
             }
             return@Column

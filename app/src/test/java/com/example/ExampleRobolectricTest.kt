@@ -262,16 +262,16 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `lock screen defaults hardcore to Ascension Angel with Depth Effect enabled`() {
+  fun `lock screen defaults hardcore to Creation Hands with Depth Effect enabled`() {
     val app = ApplicationProvider.getApplicationContext<Application>()
     val vm = LauncherViewModel(app)
 
     awaitCondition { !vm.uiState.value.isLoadingApps || vm.uiState.value.config.lockDepthEffect }
 
     val cfg = vm.uiState.value.config
-    assertEquals(com.example.model.LockWallpaperPreset.ANGEL_ASCENSION, cfg.lockWallpaperPreset)
+    assertEquals(com.example.model.LockWallpaperPreset.CREATION_HANDS, cfg.lockWallpaperPreset)
     assertTrue(cfg.lockDepthEffect)
-    assertTrue(cfg.lockClockScale >= 1.6f)
+    assertTrue(cfg.lockClockScale >= 1.7f)
     assertFalse(cfg.lockShowTopWidget)
     assertFalse(cfg.lockShowBottomWidgets)
   }

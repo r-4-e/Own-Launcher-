@@ -209,7 +209,15 @@ class LauncherPreferencesRepository(private val context: Context) {
                 prefs[Keys.LOCK_CLOCK_SCALE] = 1.65f
                 prefs[Keys.LOCK_SHOW_TOP_WIDGET] = false
                 prefs[Keys.LOCK_SHOW_BOTTOM_WIDGETS] = false
-                prefs[Keys.SCHEMA_VERSION] = 5
+            }
+            if (version < 6) {
+                prefs[Keys.LOCK_WALLPAPER_PRESET] = LockWallpaperPreset.CREATION_HANDS.name
+                prefs[Keys.LOCK_CLOCK_SCALE] = 1.75f
+                prefs[Keys.LOCK_DEPTH_EFFECT] = true
+                prefs[Keys.LOCK_SHOW_TOP_WIDGET] = false
+                prefs[Keys.LOCK_SHOW_BOTTOM_WIDGETS] = false
+                prefs[Keys.SYSTEM_LOCK_SYNCED_V4] = false
+                prefs[Keys.SCHEMA_VERSION] = 6
             }
         }
     }
@@ -263,9 +271,9 @@ class LauncherPreferencesRepository(private val context: Context) {
             clockStyle = prefs[Keys.CLOCK_STYLE].toEnum(ClockStyle.BOLD_EXPRESSIVE),
             clockColorStyle = prefs[Keys.CLOCK_COLOR_STYLE].toEnum(ClockColorStyle.GRADIENT_ACCENT),
             use24HourClock = prefs[Keys.USE_24_HOUR] ?: false,
-            lockWallpaperPreset = prefs[Keys.LOCK_WALLPAPER_PRESET].toEnum(LockWallpaperPreset.ANGEL_ASCENSION),
+            lockWallpaperPreset = prefs[Keys.LOCK_WALLPAPER_PRESET].toEnum(LockWallpaperPreset.CREATION_HANDS),
             customLockWallpaperPath = prefs[Keys.CUSTOM_LOCK_WALLPAPER_PATH]?.takeIf { it.isNotBlank() },
-            lockClockScale = (prefs[Keys.LOCK_CLOCK_SCALE] ?: 1.65f).coerceIn(1.00f, 2.10f),
+            lockClockScale = (prefs[Keys.LOCK_CLOCK_SCALE] ?: 1.75f).coerceIn(1.00f, 2.10f),
             lockDepthEffect = prefs[Keys.LOCK_DEPTH_EFFECT] ?: true,
             lockShowTopWidget = prefs[Keys.LOCK_SHOW_TOP_WIDGET] ?: false,
             lockShowBottomWidgets = prefs[Keys.LOCK_SHOW_BOTTOM_WIDGETS] ?: false,
@@ -407,7 +415,7 @@ class LauncherPreferencesRepository(private val context: Context) {
             prefs[Keys.APP_LAUNCH_COUNTS] = encodeIntMap(updated.appLaunchCounts)
             prefs[Keys.RECENT_SEARCHES] = encodeOrderedList(updated.recentSearches)
             prefs[Keys.QUICK_NOTE] = updated.quickNote
-            prefs[Keys.SCHEMA_VERSION] = 5
+            prefs[Keys.SCHEMA_VERSION] = 6
         }
     }
 

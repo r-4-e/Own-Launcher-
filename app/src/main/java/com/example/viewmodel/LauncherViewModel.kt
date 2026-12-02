@@ -69,7 +69,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             prefsRepo.migrateToOrionFusionIfNeeded()
             if (prefsRepo.shouldRunInitialSystemLockSync()) {
-                val ok = appsRepo.applyToSystemLockWallpaper(R.drawable.img_lock_angel_ascension, null)
+                val ok = appsRepo.applyToSystemLockWallpaper(R.drawable.img_lock_creation_hands, null)
                 if (ok) {
                     prefsRepo.markInitialSystemLockSyncDone()
                 }
@@ -1196,6 +1196,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private fun resolveLockWallpaperSource(cfg: LauncherConfig): Pair<Int?, String?> {
         return when (cfg.lockWallpaperPreset) {
+            LockWallpaperPreset.CREATION_HANDS -> R.drawable.img_lock_creation_hands to null
             LockWallpaperPreset.ANGEL_ASCENSION -> R.drawable.img_lock_angel_ascension to null
             LockWallpaperPreset.MATCH_HOME -> {
                 if (cfg.wallpaperPreset == WallpaperPreset.CUSTOM_PHOTO) {
@@ -1208,7 +1209,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         WallpaperPreset.AURORA_GLASS -> R.drawable.img_wallpaper_aurora_glass
                         WallpaperPreset.OBSIDIAN_PRISM -> R.drawable.img_wallpaper_obsidian_prism
                         WallpaperPreset.SOLAR_SILK -> R.drawable.img_wallpaper_solar_silk
-                        WallpaperPreset.CUSTOM_PHOTO -> R.drawable.img_lock_angel_ascension
+                        WallpaperPreset.CUSTOM_PHOTO -> R.drawable.img_lock_creation_hands
                     }
                     homeRes to null
                 }
@@ -1220,7 +1221,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             LockWallpaperPreset.OCHRE_FRESCO -> R.drawable.img_wallpaper_ochre_fresco to null
             LockWallpaperPreset.CUSTOM_PHOTO -> {
                 if (!cfg.customLockWallpaperPath.isNullOrBlank()) null to cfg.customLockWallpaperPath
-                else R.drawable.img_lock_angel_ascension to null
+                else R.drawable.img_lock_creation_hands to null
             }
         }
     }

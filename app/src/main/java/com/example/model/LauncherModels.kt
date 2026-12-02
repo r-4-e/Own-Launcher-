@@ -30,6 +30,7 @@ enum class WallpaperPreset(val title: String) {
 }
 
 enum class LockWallpaperPreset(val title: String) {
+    CREATION_HANDS("Creation Hands"),
     ANGEL_ASCENSION("Ascension Angel"),
     MATCH_HOME("Match Home"),
     AURORA_GLASS("Aurora Waves"),
@@ -346,9 +347,9 @@ data class LauncherConfig(
     val clockStyle: ClockStyle = ClockStyle.BOLD_EXPRESSIVE,
     val clockColorStyle: ClockColorStyle = ClockColorStyle.GRADIENT_ACCENT,
     val use24HourClock: Boolean = false,
-    val lockWallpaperPreset: LockWallpaperPreset = LockWallpaperPreset.ANGEL_ASCENSION,
+    val lockWallpaperPreset: LockWallpaperPreset = LockWallpaperPreset.CREATION_HANDS,
     val customLockWallpaperPath: String? = null,
-    val lockClockScale: Float = 1.65f,
+    val lockClockScale: Float = 1.75f,
     val lockDepthEffect: Boolean = true,
     val lockShowTopWidget: Boolean = false,
     val lockShowBottomWidgets: Boolean = false,
