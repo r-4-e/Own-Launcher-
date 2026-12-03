@@ -2,6 +2,9 @@ package com.example.ui.screens
 
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -67,7 +70,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -537,8 +542,12 @@ private fun IosControlCircle(
     activeColor: Color,
     onClick: () -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
     Surface(
-        onClick = onClick,
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
         shape = CircleShape,
         color = if (active) activeColor else Color.White.copy(alpha = 0.14f),
         modifier = Modifier.size(56.dp)
@@ -563,6 +572,14 @@ private fun IosVerticalPillSlider(
     modifier: Modifier = Modifier
 ) {
     var liveFraction by remember(fraction) { mutableFloatStateOf(fraction) }
+    val animatedFill by animateFloatAsState(
+        targetValue = liveFraction.coerceIn(0.05f, 1f),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessHigh
+        ),
+        label = "pill_slider_fill"
+    )
 
     BoxWithConstraints(
         modifier = modifier
@@ -588,7 +605,7 @@ private fun IosVerticalPillSlider(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .fillMaxHeight(liveFraction.coerceIn(0.05f, 1f))
+                    .fillMaxHeight(animatedFill)
                     .background(Color.White.copy(alpha = 0.88f))
             )
 
@@ -602,13 +619,13 @@ private fun IosVerticalPillSlider(
                 Icon(
                     imageVector = icon,
                     contentDescription = label,
-                    tint = if (liveFraction > 0.25f) Color(0xFF0F172A) else Color.White,
+                    tint = if (animatedFill > 0.25f) Color(0xFF0F172A) else Color.White,
                     modifier = Modifier.size(22.dp)
                 )
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (liveFraction > 0.25f) Color(0xFF0F172A) else Color.White
+                    color = if (animatedFill > 0.25f) Color(0xFF0F172A) else Color.White
                 )
             }
         }

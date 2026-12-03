@@ -354,7 +354,7 @@ data class LauncherConfig(
     val lockShowTopWidget: Boolean = false,
     val lockShowBottomWidgets: Boolean = false,
     val lockNotificationStyle: LockNotificationStyle = LockNotificationStyle.STACK,
-    val defaultLockScreenEnabled: Boolean = false,
+    val defaultLockScreenEnabled: Boolean = true,
     val lockPasscodeEnabled: Boolean = false,
     val lockPasscodeHash: String = "",
     val lockPasscodeSalt: String = "",

@@ -1,5 +1,6 @@
 package com.example.service
 
+import android.app.ActivityOptions
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -11,12 +12,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
-import android.os.Handler
 import android.os.IBinder
-import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
-import android.provider.Settings
 import com.example.LockScreenActivity
 import com.example.MainActivity
 import com.example.R
@@ -28,17 +26,10 @@ class AetherLockScreenService : Service() {
         const val ACTION_STOP = "com.example.aether.ACTION_STOP_LOCK_SERVICE"
         private const val CHANNEL_ID = "aether_default_lock_screen"
         private const val NOTIFICATION_ID = 2610
-        private const val LAUNCH_COOLDOWN_MS = 1200L
-        private const val SCREEN_OFF_DELAY_MS = 240L
-
-        @Volatile
-        private var lastLaunchAttemptMs: Long = 0L
 
         fun sync(context: Context, enabled: Boolean) {
-            val canDraw = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                Settings.canDrawOverlays(context)
-            } else true
-            if (enabled && canDraw) {
+            AetherLockCoordinator.isLockEnabled = enabled
+            if (enabled) {
                 val intent = Intent(context, AetherLockScreenService::class.java).apply {
                     action = ACTION_START
                 }
@@ -50,25 +41,61 @@ class AetherLockScreenService : Service() {
                     }
                 }
             } else {
+                AetherLockCoordinator.markUnlocked()
                 val intent = Intent(context, AetherLockScreenService::class.java).apply {
                     action = ACTION_STOP
                 }
                 runCatching { context.stopService(intent) }
             }
         }
-    }
 
-    private val mainHandler = Handler(Looper.getMainLooper())
-    private val pendingOffLaunch = Runnable {
-        val pm = getSystemService(POWER_SERVICE) as? PowerManager
-        val stillScreenOff = pm != null && !pm.isInteractive
-        val now = SystemClock.elapsedRealtime()
-        if (stillScreenOff && !LockScreenActivity.isShowing &&
-            now - LockScreenActivity.lastUnlockedAtMs > LAUNCH_COOLDOWN_MS
-        ) {
-            launchLockScreenActivity()
+        fun buildLockScreenIntent(context: Context): Intent =
+            Intent(context, LockScreenActivity::class.java).apply {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                        Intent.FLAG_ACTIVITY_NO_ANIMATION
+                )
+            }
+
+        fun launchLockScreenActivity(context: Context) {
+            val now = SystemClock.elapsedRealtime()
+            if (!AetherLockCoordinator.canAttemptActivityLaunch(now)) return
+            AetherLockCoordinator.markActivityLaunchRequested(now)
+
+            val intent = buildLockScreenIntent(context)
+            val launchedViaPendingIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                runCatching {
+                    val pi = PendingIntent.getActivity(
+                        context,
+                        2611,
+                        intent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                    val options = ActivityOptions.makeBasic().apply {
+                        setPendingIntentBackgroundActivityStartMode(
+                            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                        )
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                            setPendingIntentCreatorBackgroundActivityStartMode(
+                                ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                            )
+                        }
+                    }
+                    pi.send(context, 0, null, null, null, null, options.toBundle())
+                    true
+                }.getOrDefault(false)
+            } else {
+                false
+            }
+
+            if (!launchedViaPendingIntent) {
+                runCatching { context.startActivity(intent) }
+            }
         }
     }
+
     private var screenReceiver: BroadcastReceiver? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -79,7 +106,7 @@ class AetherLockScreenService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
+        if (intent?.action == ACTION_STOP || !AetherLockCoordinator.isLockEnabled) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -88,8 +115,14 @@ class AetherLockScreenService : Service() {
         return START_STICKY
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (AetherLockCoordinator.isLockEnabled) {
+            registerScreenStateReceiver()
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
-        mainHandler.removeCallbacksAndMessages(null)
         unregisterScreenStateReceiver()
         super.onDestroy()
     }
@@ -100,27 +133,20 @@ class AetherLockScreenService : Service() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 val action = intent?.action ?: return
                 val pm = getSystemService(POWER_SERVICE) as? PowerManager
-                val now = SystemClock.elapsedRealtime()
                 when (action) {
                     Intent.ACTION_SCREEN_OFF -> {
-                        mainHandler.removeCallbacks(pendingOffLaunch)
-                        if (!LockScreenActivity.isShowing &&
-                            now - LockScreenActivity.lastUnlockedAtMs > LAUNCH_COOLDOWN_MS
-                        ) {
-                            mainHandler.postDelayed(pendingOffLaunch, SCREEN_OFF_DELAY_MS)
-                        }
+                        // Arm lock state silently while screen turns off; never wake the display back up.
+                        AetherLockCoordinator.onScreenOff()
                     }
                     Intent.ACTION_SCREEN_ON -> {
-                        mainHandler.removeCallbacks(pendingOffLaunch)
                         val interactive = pm?.isInteractive ?: true
-                        if (interactive && !LockScreenActivity.isShowing &&
-                            now - LockScreenActivity.lastUnlockedAtMs > LAUNCH_COOLDOWN_MS
-                        ) {
-                            launchLockScreenActivity()
+                        if (interactive) {
+                            launchLockScreenActivity(this@AetherLockScreenService)
                         }
                     }
                     Intent.ACTION_USER_PRESENT -> {
-                        mainHandler.removeCallbacks(pendingOffLaunch)
+                        // Covers biometric / smart-unlock waking directly past system keyguard
+                        launchLockScreenActivity(this@AetherLockScreenService)
                     }
                 }
             }
@@ -129,6 +155,7 @@ class AetherLockScreenService : Service() {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_USER_PRESENT)
+            priority = IntentFilter.SYSTEM_HIGH_PRIORITY
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -142,23 +169,6 @@ class AetherLockScreenService : Service() {
         val receiver = screenReceiver ?: return
         runCatching { unregisterReceiver(receiver) }
         screenReceiver = null
-    }
-
-    private fun launchLockScreenActivity() {
-        val now = SystemClock.elapsedRealtime()
-        if (LockScreenActivity.isShowing) return
-        if (now - LockScreenActivity.lastUnlockedAtMs < LAUNCH_COOLDOWN_MS) return
-        if (now - lastLaunchAttemptMs < LAUNCH_COOLDOWN_MS) return
-        lastLaunchAttemptMs = now
-        val intent = Intent(this, LockScreenActivity::class.java).apply {
-            addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_NO_ANIMATION
-            )
-        }
-        runCatching { startActivity(intent) }
     }
 
     private fun startAsForeground() {
@@ -198,10 +208,12 @@ class AetherLockScreenService : Service() {
             .setOngoing(true)
             .build()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
         }
     }
 }

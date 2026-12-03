@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.SystemActivityMonitor
+import com.example.service.AetherLockCoordinator
 import com.example.viewmodel.LauncherViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -320,15 +321,71 @@ class ExampleRobolectricTest {
   @Test
   @Suppress("DEPRECATION")
   fun `lock screen activity does not force screen wake on and resets showing state`() {
+    AetherLockCoordinator.resetForTest()
     val controller = Robolectric.buildActivity(LockScreenActivity::class.java).setup()
     val activity = controller.get()
 
     val flags = activity.window.attributes.flags
     assertEquals(0, flags and android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
     assertTrue(LockScreenActivity.isShowing)
+    assertTrue(AetherLockCoordinator.isLockActivityResumed)
 
-    controller.pause().stop().destroy()
+    // Pausing/stopping without destroying must still clear showing & resumed state so future locks trigger
+    controller.pause().stop()
     assertFalse(LockScreenActivity.isShowing)
+    assertFalse(AetherLockCoordinator.isLockActivityResumed)
+
+    controller.destroy()
+    AetherLockCoordinator.resetForTest()
+  }
+
+  @Test
+  fun `lock coordinator arms reliably across 10 consecutive screen off and wake cycles`() {
+    AetherLockCoordinator.resetForTest()
+    var nowMs = 1_000L
+
+    for (cycle in 1..10) {
+      AetherLockCoordinator.onScreenOff(nowMs)
+      assertTrue("Cycle $cycle should arm lock pending", AetherLockCoordinator.isLockPending)
+      assertTrue("Cycle $cycle should allow activity launch", AetherLockCoordinator.canAttemptActivityLaunch(nowMs + 40L))
+      assertTrue("Cycle $cycle should allow MainActivity fallback overlay", AetherLockCoordinator.shouldShowOverlayInMainActivity())
+
+      AetherLockCoordinator.markActivityLaunchRequested(nowMs + 40L)
+      assertFalse("Duplicate launch within 250ms should be suppressed", AetherLockCoordinator.canAttemptActivityLaunch(nowMs + 100L))
+
+      AetherLockCoordinator.onLockActivityResumed()
+      assertFalse("While LockScreenActivity is resumed, MainActivity overlay should yield", AetherLockCoordinator.shouldShowOverlayInMainActivity())
+
+      AetherLockCoordinator.onLockActivityPaused()
+      AetherLockCoordinator.markUnlocked(nowMs + 500L)
+      assertFalse(AetherLockCoordinator.isLockPending)
+      assertFalse(AetherLockCoordinator.shouldShowOverlayInMainActivity())
+
+      nowMs += 1_000L
+    }
+
+    AetherLockCoordinator.resetForTest()
+  }
+
+  @Test
+  fun `default lockscreen is enabled by default and view model syncs lock coordinator`() {
+    AetherLockCoordinator.resetForTest()
+    val app = ApplicationProvider.getApplicationContext<Application>()
+    val vm = LauncherViewModel(app)
+
+    awaitCondition { !vm.uiState.value.isLoadingApps || vm.uiState.value.config.defaultLockScreenEnabled }
+    assertTrue(vm.uiState.value.config.defaultLockScreenEnabled)
+    assertTrue(AetherLockCoordinator.isLockEnabled)
+
+    vm.openLockScreen()
+    assertTrue(vm.uiState.value.showLockScreen)
+    assertTrue(AetherLockCoordinator.isLockPending)
+
+    vm.unlockScreen()
+    assertFalse(vm.uiState.value.showLockScreen)
+    assertFalse(AetherLockCoordinator.isLockPending)
+
+    AetherLockCoordinator.resetForTest()
   }
 }
 

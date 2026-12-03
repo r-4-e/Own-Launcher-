@@ -217,7 +217,10 @@ class LauncherPreferencesRepository(private val context: Context) {
                 prefs[Keys.LOCK_SHOW_TOP_WIDGET] = false
                 prefs[Keys.LOCK_SHOW_BOTTOM_WIDGETS] = false
                 prefs[Keys.SYSTEM_LOCK_SYNCED_V4] = false
-                prefs[Keys.SCHEMA_VERSION] = 6
+            }
+            if (version < 7) {
+                prefs[Keys.DEFAULT_LOCK_SCREEN_ENABLED] = true
+                prefs[Keys.SCHEMA_VERSION] = 7
             }
         }
     }
@@ -278,7 +281,7 @@ class LauncherPreferencesRepository(private val context: Context) {
             lockShowTopWidget = prefs[Keys.LOCK_SHOW_TOP_WIDGET] ?: false,
             lockShowBottomWidgets = prefs[Keys.LOCK_SHOW_BOTTOM_WIDGETS] ?: false,
             lockNotificationStyle = prefs[Keys.LOCK_NOTIFICATION_STYLE].toEnum(LockNotificationStyle.STACK),
-            defaultLockScreenEnabled = prefs[Keys.DEFAULT_LOCK_SCREEN_ENABLED] ?: false,
+            defaultLockScreenEnabled = prefs[Keys.DEFAULT_LOCK_SCREEN_ENABLED] ?: true,
             lockPasscodeEnabled = prefs[Keys.LOCK_PASSCODE_ENABLED] ?: false,
             lockPasscodeHash = prefs[Keys.LOCK_PASSCODE_HASH] ?: "",
             lockPasscodeSalt = prefs[Keys.LOCK_PASSCODE_SALT] ?: "",
@@ -415,7 +418,7 @@ class LauncherPreferencesRepository(private val context: Context) {
             prefs[Keys.APP_LAUNCH_COUNTS] = encodeIntMap(updated.appLaunchCounts)
             prefs[Keys.RECENT_SEARCHES] = encodeOrderedList(updated.recentSearches)
             prefs[Keys.QUICK_NOTE] = updated.quickNote
-            prefs[Keys.SCHEMA_VERSION] = 6
+            prefs[Keys.SCHEMA_VERSION] = 7
         }
     }
 

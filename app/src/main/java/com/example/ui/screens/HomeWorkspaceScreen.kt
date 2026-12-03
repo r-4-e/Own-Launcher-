@@ -665,20 +665,24 @@ private fun MainHomePage(
     onDismissDefaultLauncherPrompt: () -> Unit
 ) {
     val config = uiState.config
-    var now by remember { mutableStateOf(Date()) }
-    LaunchedEffect(config.showHomeClock, config.showAtAGlancePill) {
-        if (!config.showHomeClock && !config.showAtAGlancePill) return@LaunchedEffect
-        while (true) {
-            now = Date()
-            val delayMs = (60_000L - (System.currentTimeMillis() % 60_000L)).coerceIn(1_000L, 60_000L)
-            delay(delayMs)
-        }
-    }
-
     val timeFmt = remember(config.use24HourClock) {
         SimpleDateFormat(if (config.use24HourClock) "HH:mm" else "h:mm", Locale.getDefault())
     }
     val dateFmt = remember { SimpleDateFormat("EEE, MMMM d", Locale.getDefault()) }
+    var timeText by remember(config.use24HourClock) { mutableStateOf(timeFmt.format(Date())) }
+    var dateText by remember { mutableStateOf(dateFmt.format(Date())) }
+    LaunchedEffect(config.showHomeClock, config.showAtAGlancePill, config.use24HourClock) {
+        if (!config.showHomeClock && !config.showAtAGlancePill) return@LaunchedEffect
+        while (true) {
+            val d = Date()
+            val nextTime = timeFmt.format(d)
+            val nextDate = dateFmt.format(d)
+            if (nextTime != timeText) timeText = nextTime
+            if (nextDate != dateText) dateText = nextDate
+            val delayMs = (60_000L - (System.currentTimeMillis() % 60_000L)).coerceIn(1_000L, 60_000L)
+            delay(delayMs)
+        }
+    }
 
     var accumulatedVerticalDrag by remember { mutableFloatStateOf(0f) }
     var dragStartX by remember { mutableFloatStateOf(0f) }
@@ -766,7 +770,7 @@ private fun MainHomePage(
             ) {
                 if (config.showHomeClock) {
                     Text(
-                        text = timeFmt.format(now),
+                        text = timeText,
                         style = TextStyle(
                             fontFamily = clockFont,
                             fontWeight = clockWeight,
@@ -805,7 +809,7 @@ private fun MainHomePage(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
-                            Text(dateFmt.format(now), style = MaterialTheme.typography.labelLarge, color = Color.White)
+                            Text(dateText, style = MaterialTheme.typography.labelLarge, color = Color.White)
                             Text("•", color = Color.White.copy(alpha = 0.5f))
                             Text("${uiState.telemetry.batteryPercent}%", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                             Text("•", color = Color.White.copy(alpha = 0.5f))
@@ -1310,27 +1314,30 @@ private fun IosTodayViewPage(
 ) {
     val config = uiState.config
     val telemetry = uiState.telemetry
-    var currentDate by remember { mutableStateOf(Date()) }
+    var minuteTick by remember { mutableStateOf(System.currentTimeMillis() / 60_000L) }
     LaunchedEffect(Unit) {
         while (true) {
-            currentDate = Date()
-            delay(30_000L)
+            val nextTick = System.currentTimeMillis() / 60_000L
+            if (nextTick != minuteTick) minuteTick = nextTick
+            val delayMs = (60_000L - (System.currentTimeMillis() % 60_000L)).coerceIn(1_000L, 60_000L)
+            delay(delayMs)
         }
     }
 
-    val weekday = remember(currentDate) {
+    val currentDate = remember(minuteTick) { Date() }
+    val weekday = remember(minuteTick) {
         SimpleDateFormat("EEEE", Locale.getDefault()).format(currentDate).uppercase(Locale.getDefault())
     }
-    val dayNumber = remember(currentDate) {
+    val dayNumber = remember(minuteTick) {
         SimpleDateFormat("d", Locale.getDefault()).format(currentDate)
     }
-    val monthYear = remember(currentDate) {
+    val monthYear = remember(minuteTick) {
         SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(currentDate)
     }
-    val clockTime = remember(currentDate, config.use24HourClock) {
+    val clockTime = remember(minuteTick, config.use24HourClock) {
         SimpleDateFormat(if (config.use24HourClock) "HH:mm" else "h:mm a", Locale.getDefault()).format(currentDate)
     }
-    val fullDate = remember(currentDate) {
+    val fullDate = remember(minuteTick) {
         SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(currentDate)
     }
 

@@ -12,6 +12,7 @@ import com.example.data.LauncherPreferencesRepository
 import com.example.data.SystemActivityMonitor
 import com.example.security.LockSecurityUtils
 import com.example.service.AetherFloatingOverlayService
+import com.example.service.AetherLockCoordinator
 import com.example.service.AetherLockScreenService
 import com.example.ui.components.warmLockDepthCutoutCache
 import com.example.model.AccentTheme
@@ -136,6 +137,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     lastOverlayEnabled = config.alwaysOnOverlayEnabled
                     AetherFloatingOverlayService.sync(getApplication(), config.alwaysOnOverlayEnabled)
                 }
+                AetherLockCoordinator.isLockEnabled = config.defaultLockScreenEnabled
                 if (lastLockServiceEnabled != config.defaultLockScreenEnabled) {
                     lastLockServiceEnabled = config.defaultLockScreenEnabled
                     AetherLockScreenService.sync(getApplication(), config.defaultLockScreenEnabled)
@@ -774,6 +776,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun openLockScreen() {
+        AetherLockCoordinator.armManualLock()
         _uiState.update {
             it.copy(
                 showLockScreen = true,
@@ -787,12 +790,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun unlockScreen() {
+        AetherLockCoordinator.markUnlocked()
         _uiState.update { it.copy(showLockScreen = false) }
     }
 
     fun openLockNotification(item: LockScreenNotification) {
         val opened = SystemActivityMonitor.openNotification(getApplication(), item.key, item.packageName)
         if (opened) {
+            AetherLockCoordinator.markUnlocked()
             _uiState.update { it.copy(showLockScreen = false) }
         } else {
             showBanner("Unable to open ${item.appName}")
@@ -920,15 +925,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun setDefaultLockScreen(enabled: Boolean) {
         val ctx = getApplication<Application>()
+        updateConfig { it.copy(defaultLockScreenEnabled = enabled) }
+        AetherLockScreenService.sync(ctx, enabled)
         if (enabled && !SystemActivityMonitor.hasOverlayPermission(ctx)) {
             runCatching {
                 ctx.startActivity(SystemActivityMonitor.buildOverlayPermissionIntent(ctx))
             }
-            showBanner("Allow \"Display over other apps\" so Aether opens on lock/wake")
+            showBanner("Home lock active — grant \"Display over other apps\" to lock over all apps")
             return
         }
-        updateConfig { it.copy(defaultLockScreenEnabled = enabled) }
-        AetherLockScreenService.sync(ctx, enabled)
         showBanner(
             if (enabled) "Aether Default Lock Screen active (set Android lock to None for single lock)"
             else "Default Lock Screen paused"

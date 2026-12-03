@@ -222,10 +222,11 @@ fun LiquidGlassSurface(
         visualConfig.blueGlassEffect
     ) {
         Brush.linearGradient(
-            colors = listOf(
-                Color.White.copy(alpha = if (blendPreset == OsBlendPreset.MATERIAL_EXPRESSIVE) 0.14f else 0.28f * glassIntensity),
-                tintedSurface.copy(alpha = bgAlpha),
-                effectiveGlow.copy(alpha = (if (visualConfig.blueGlassEffect) 0.22f else 0.14f) * glassIntensity)
+            colorStops = arrayOf(
+                0.0f to Color.White.copy(alpha = if (blendPreset == OsBlendPreset.MATERIAL_EXPRESSIVE) 0.16f else 0.30f * glassIntensity),
+                0.28f to tintedSurface.copy(alpha = bgAlpha),
+                0.78f to tintedSurface.copy(alpha = bgAlpha * 0.92f),
+                1.0f to effectiveGlow.copy(alpha = (if (visualConfig.blueGlassEffect) 0.24f else 0.15f) * glassIntensity)
             ),
             start = Offset.Zero,
             end = Offset(900f, 900f)
@@ -426,7 +427,7 @@ fun AppIconTile(
         targetValue = if (isPressed && config.animationsEnabled) 0.89f else 1f,
         animationSpec = if (config.animationsEnabled) {
             spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
+                dampingRatio = 0.78f,
                 stiffness = Spring.StiffnessMedium
             )
         } else {
@@ -698,7 +699,7 @@ fun HomeFolderTile(
         targetValue = if (isPressed && config.animationsEnabled) 0.91f else 1f,
         animationSpec = if (config.animationsEnabled) {
             spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
+                dampingRatio = 0.78f,
                 stiffness = Spring.StiffnessMedium
             )
         } else {
@@ -1031,7 +1032,7 @@ fun AetherHubTile(
     val pressScale by animateFloatAsState(
         targetValue = if (isPressed && config.animationsEnabled) 0.89f else 1f,
         animationSpec = if (config.animationsEnabled) {
-            spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
+            spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium)
         } else tween(0),
         label = "aether_hub_scale"
     )

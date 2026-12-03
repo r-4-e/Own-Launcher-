@@ -3,9 +3,14 @@ package com.example
 import android.app.Activity
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color as AndroidColor
+import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -47,10 +52,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.model.HostedAppWidget
 import com.example.model.StudioTab
 import com.example.model.WidgetSizeSpan
+import com.example.service.AetherLockCoordinator
+import com.example.service.AetherLockScreenService
 import com.example.ui.components.AssistiveTouchOrb
 import com.example.ui.components.LocalAetherVisualConfig
 import com.example.ui.screens.AddCustomWidgetDialog
@@ -72,10 +80,12 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: LauncherViewModel by viewModels()
     private val appWidgetHost: AppWidgetHost by lazy { AppWidgetHost(this, 2609) }
+    private var screenStateReceiver: BroadcastReceiver? = null
 
     override fun onStart() {
         super.onStart()
         runCatching { appWidgetHost.startListening() }
+        syncLockOverlayState()
     }
 
     override fun onStop() {
@@ -90,6 +100,7 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
         )
+        registerMainScreenReceiver()
         if (savedInstanceState == null) {
             handleLaunchIntent(intent)
         }
@@ -224,7 +235,7 @@ class MainActivity : ComponentActivity() {
 
             BackHandler(enabled = hasActiveOverlay) {
                 when {
-                    uiState.showLockScreen -> viewModel.unlockScreen()
+                    uiState.showLockScreen -> Unit
                     uiState.renameTargetApp != null -> viewModel.dismissRenameDialog()
                     uiState.contextMenuApp != null -> viewModel.dismissContextMenu()
                     uiState.showCreateFolderDialog -> {
@@ -354,8 +365,14 @@ class MainActivity : ComponentActivity() {
 
                         AnimatedVisibility(
                             visible = uiState.showSpotlight,
-                            enter = fadeIn() + slideInVertically(initialOffsetY = { -it / 5 }),
-                            exit = fadeOut() + slideOutVertically(targetOffsetY = { -it / 5 })
+                            enter = fadeIn(tween(150)) + slideInVertically(
+                                initialOffsetY = { -it / 6 },
+                                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)
+                            ),
+                            exit = fadeOut(tween(120)) + slideOutVertically(
+                                targetOffsetY = { -it / 6 },
+                                animationSpec = tween(120)
+                            )
                         ) {
                             SpotlightSearchOverlay(
                                 uiState = uiState,
@@ -456,8 +473,11 @@ class MainActivity : ComponentActivity() {
 
                         AnimatedVisibility(
                             visible = uiState.showCreateFolderDialog,
-                            enter = fadeIn() + scaleIn(initialScale = 0.94f),
-                            exit = fadeOut() + scaleOut(targetScale = 0.94f)
+                            enter = fadeIn(tween(140)) + scaleIn(
+                                initialScale = 0.94f,
+                                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)
+                            ),
+                            exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.94f)
                         ) {
                             CreateFolderDialog(
                                 uiState = uiState,
@@ -476,8 +496,14 @@ class MainActivity : ComponentActivity() {
 
                         AnimatedVisibility(
                             visible = uiState.showHomeCustomizeSheet,
-                            enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
-                            exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut()
+                            enter = slideInVertically(
+                                initialOffsetY = { it / 3 },
+                                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+                            ) + fadeIn(tween(150)),
+                            exit = slideOutVertically(
+                                targetOffsetY = { it / 3 },
+                                animationSpec = tween(130)
+                            ) + fadeOut(tween(120))
                         ) {
                             HomeCustomizeSheet(
                                 config = uiState.config,
@@ -495,8 +521,11 @@ class MainActivity : ComponentActivity() {
 
                         AnimatedVisibility(
                             visible = uiState.showAddWidgetDialog,
-                            enter = fadeIn() + scaleIn(initialScale = 0.94f),
-                            exit = fadeOut() + scaleOut(targetScale = 0.94f)
+                            enter = fadeIn(tween(140)) + scaleIn(
+                                initialScale = 0.94f,
+                                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)
+                            ),
+                            exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.94f)
                         ) {
                             AddCustomWidgetDialog(
                                 config = uiState.config,
@@ -539,11 +568,11 @@ class MainActivity : ComponentActivity() {
 
                         AnimatedVisibility(
                             visible = uiState.showLockScreen,
-                            enter = fadeIn(tween(160)),
+                            enter = fadeIn(tween(120)),
                             exit = slideOutVertically(
                                 targetOffsetY = { -it },
-                                animationSpec = spring(dampingRatio = 0.90f, stiffness = Spring.StiffnessMediumLow)
-                            ) + fadeOut(tween(180))
+                                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+                            ) + fadeOut(tween(150))
                         ) {
                             IosLockScreenOverlay(
                                 uiState = uiState,
@@ -647,6 +676,11 @@ class MainActivity : ComponentActivity() {
             intent.hasCategory(Intent.CATEGORY_HOME) -> {
                 viewModel.dismissAllOverlays()
                 viewModel.setHomeEditMode(false)
+                if (AetherLockCoordinator.shouldShowOverlayInMainActivity() &&
+                    viewModel.uiState.value.config.defaultLockScreenEnabled
+                ) {
+                    viewModel.openLockScreen()
+                }
             }
             intent.hasCategory(Intent.CATEGORY_LAUNCHER) -> {
                 viewModel.openCustomizationStudio(StudioTab.PRESETS)
@@ -656,9 +690,75 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        syncLockOverlayState()
         viewModel.refreshAppsIfStale()
         viewModel.refreshDefaultLauncherStatus()
         viewModel.refreshTelemetryNow()
         viewModel.refreshLiveActivityNow()
+    }
+
+    override fun onDestroy() {
+        unregisterMainScreenReceiver()
+        super.onDestroy()
+    }
+
+    private fun syncLockOverlayState() {
+        val lockEnabled = viewModel.uiState.value.config.defaultLockScreenEnabled
+        AetherLockCoordinator.isLockEnabled = lockEnabled
+        if (AetherLockCoordinator.shouldShowOverlayInMainActivity() && lockEnabled) {
+            if (!viewModel.uiState.value.showLockScreen) {
+                viewModel.openLockScreen()
+            }
+        } else if (!AetherLockCoordinator.isLockPending && viewModel.uiState.value.showLockScreen) {
+            viewModel.unlockScreen()
+        }
+    }
+
+    private fun registerMainScreenReceiver() {
+        if (screenStateReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                val action = intent?.action ?: return
+                val lockEnabled = viewModel.uiState.value.config.defaultLockScreenEnabled
+                AetherLockCoordinator.isLockEnabled = lockEnabled
+                if (!lockEnabled) return
+                when (action) {
+                    Intent.ACTION_SCREEN_OFF -> {
+                        AetherLockCoordinator.onScreenOff()
+                        viewModel.openLockScreen()
+                    }
+                    Intent.ACTION_SCREEN_ON,
+                    Intent.ACTION_USER_PRESENT -> {
+                        val pm = getSystemService(POWER_SERVICE) as? PowerManager
+                        if (action == Intent.ACTION_SCREEN_ON && pm?.isInteractive == false) return
+                        if (AetherLockCoordinator.shouldShowOverlayInMainActivity()) {
+                            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                                viewModel.openLockScreen()
+                            } else {
+                                AetherLockScreenService.launchLockScreenActivity(this@MainActivity)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+            priority = IntentFilter.SYSTEM_HIGH_PRIORITY
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(receiver, filter)
+        }
+        screenStateReceiver = receiver
+    }
+
+    private fun unregisterMainScreenReceiver() {
+        val receiver = screenStateReceiver ?: return
+        runCatching { unregisterReceiver(receiver) }
+        screenStateReceiver = null
     }
 }

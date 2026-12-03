@@ -8,6 +8,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -138,18 +139,23 @@ fun IosLockScreenOverlay(
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    var now by remember { mutableStateOf(Date()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            now = Date()
-            delay(5000L)
-        }
-    }
-
     val timeFmt = remember(config.use24HourClock) {
         SimpleDateFormat(if (config.use24HourClock) "HH:mm" else "hh:mm", Locale.getDefault())
     }
     val dateFmt = remember { SimpleDateFormat("EEE d MMM", Locale.getDefault()) }
+    var timeText by remember(config.use24HourClock) { mutableStateOf(timeFmt.format(Date())) }
+    var dateText by remember { mutableStateOf(dateFmt.format(Date())) }
+    LaunchedEffect(config.use24HourClock) {
+        while (true) {
+            val d = Date()
+            val nextTime = timeFmt.format(d)
+            val nextDate = dateFmt.format(d)
+            if (nextTime != timeText) timeText = nextTime
+            if (nextDate != dateText) dateText = nextDate
+            val delayMs = (60_000L - (System.currentTimeMillis() % 60_000L)).coerceIn(1_000L, 60_000L)
+            delay(delayMs)
+        }
+    }
 
     var isCustomizing by remember(startInCustomizeMode) { mutableStateOf(startInCustomizeMode) }
     var draftScale by remember(config.lockClockScale, isCustomizing) { mutableFloatStateOf(config.lockClockScale) }
@@ -184,9 +190,13 @@ fun IosLockScreenOverlay(
     }
 
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var isDragging by remember { mutableStateOf(false) }
     val animatedOffsetY by animateFloatAsState(
         targetValue = dragOffsetY,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+        animationSpec = if (isDragging) snap() else spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
         label = "lockDrag"
     )
     val unlockProgress = (-animatedOffsetY / 360f).coerceIn(0f, 1f)
@@ -217,16 +227,21 @@ fun IosLockScreenOverlay(
             .pointerInput(isCustomizing, showSecurityPrompt, hasLockSecurity) {
                 if (!isCustomizing && !showSecurityPrompt) {
                     detectVerticalDragGestures(
+                        onDragStart = { isDragging = true },
                         onVerticalDrag = { _, dy ->
                             dragOffsetY = (dragOffsetY + dy).coerceAtMost(0f)
                         },
                         onDragEnd = {
+                            isDragging = false
                             if (dragOffsetY < -130f) {
                                 requestUnlock(onUnlock)
                             }
                             dragOffsetY = 0f
                         },
-                        onDragCancel = { dragOffsetY = 0f }
+                        onDragCancel = {
+                            isDragging = false
+                            dragOffsetY = 0f
+                        }
                     )
                 }
             }
@@ -252,7 +267,13 @@ fun IosLockScreenOverlay(
         // 1. Full-bleed Lock Screen Wallpaper (defaults hardcore to the practical Angel Ascension photo)
         LockWallpaperLayer(
             config = config,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val s = 1f + (unlockProgress * 0.035f)
+                    scaleX = s
+                    scaleY = s
+                }
         )
 
         // Subtle atmospheric legibility vignette (keeps hands & angel radiant while anchoring controls)
@@ -290,8 +311,8 @@ fun IosLockScreenOverlay(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             LiquidGlassLockClock(
-                dateText = dateFmt.format(now),
-                timeText = timeFmt.format(now),
+                dateText = dateText,
+                timeText = timeText,
                 clockScale = effectiveScale,
                 tintColor = clockTintColor,
                 showTopWidget = effectiveTopWidget,

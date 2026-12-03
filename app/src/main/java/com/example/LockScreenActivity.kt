@@ -20,6 +20,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.service.AetherLockCoordinator
 import com.example.ui.components.LocalAetherVisualConfig
 import com.example.ui.screens.IosLockScreenOverlay
 import com.example.ui.theme.AetherTheme
@@ -122,32 +123,41 @@ class LockScreenActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         isShowing = true
+        AetherLockCoordinator.onLockActivityResumed()
         viewModel.refreshTelemetryNow()
         viewModel.refreshLiveActivityNow()
     }
 
+    override fun onPause() {
+        AetherLockCoordinator.onLockActivityPaused()
+        super.onPause()
+    }
+
     override fun onStop() {
         super.onStop()
-        if (isFinishing) {
-            isShowing = false
-        }
+        AetherLockCoordinator.onLockActivityPaused()
+        isShowing = false
     }
 
     override fun onDestroy() {
+        AetherLockCoordinator.onLockActivityPaused()
         isShowing = false
         super.onDestroy()
     }
 
     private fun unlockAndFinish() {
         isShowing = false
-        lastUnlockedAtMs = SystemClock.elapsedRealtime()
+        val now = SystemClock.elapsedRealtime()
+        lastUnlockedAtMs = now
+        AetherLockCoordinator.markUnlocked(now)
+        viewModel.unlockScreen()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val km = getSystemService(KeyguardManager::class.java)
             if (km?.isKeyguardLocked == true && !km.isKeyguardSecure) {
                 runCatching { km.requestDismissKeyguard(this, null) }
             }
         }
-        finish()
+        finishAndRemoveTask()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, android.R.anim.fade_out)
         } else {
